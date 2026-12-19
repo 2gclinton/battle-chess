@@ -33,7 +33,7 @@ export const home: Screen = (root, go) => {
 
   root.replaceChildren(
     el('p', { className: 'kicker', textContent: 'WORKING TITLE' }),
-    el('h1', { textContent: 'CHECKMATE BRAWL' }),
+    el('h1', { textContent: 'BONKMATE' }),
     el('p', { className: 'caption', textContent: 'Chess where every capture is a fight.' }),
     canvas,
     el('div', { className: 'stack' }, [
