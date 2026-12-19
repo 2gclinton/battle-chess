@@ -16,3 +16,18 @@ describe('sprite grids', () => {
     }
   }
 });
+
+describe('classic pieces', () => {
+  it('are 16 by 16 and use only their three colours', async () => {
+    const { CLASSIC, CLASSIC_COLOURS, PIECE_TYPES, pixels } = await import('./sprites');
+    for (const type of PIECE_TYPES) {
+      expect(CLASSIC[type]).toHaveLength(16);
+      for (const row of CLASSIC[type]) expect(row).toMatch(/^[.kfs]{16}$/);
+      // Light body for the Heroes, dark body for the Skeletons.
+      const hero = new Set(pixels('hero', type, 'classic').map((p) => p[2]));
+      const skel = new Set(pixels('skel', type, 'classic').map((p) => p[2]));
+      expect(hero.has(CLASSIC_COLOURS.hero.f!)).toBe(true);
+      expect(skel.has(CLASSIC_COLOURS.skel.f!)).toBe(true);
+    }
+  });
+});

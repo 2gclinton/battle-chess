@@ -38,6 +38,10 @@ The chess move is decided before a duel plays, so a duel can be sped up or skipp
 
 GPL-3.0-or-later. See `LICENSE`. The game will bundle the Stockfish chess engine, which carries the same license. Fonts are Press Start 2P and Pixelify Sans, both under the SIL Open Font License.
 
+## Piece styles
+
+The board shows classic chess shapes by default, light for the Heroes and dark for the Skeletons, so positions read the way chess players expect. When a capture starts, the two pieces turn into their characters for the battle. A button on the game screen switches to characters standing on team-coloured tiles. Both sets are text grids in `src/engine/sprites.ts`.
+
 ## Online play
 
 The game itself is static files, so a small service passes moves between two phones.

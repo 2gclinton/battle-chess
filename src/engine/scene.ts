@@ -1,4 +1,4 @@
-import { sprite, type Army, type PieceType } from './sprites';
+import { sprite, type Army, type Look, type PieceType } from './sprites';
 
 /** A piece on screen. x and y are the top-left of its sprite in world pixels; z lifts it off the ground. */
 export interface Ent {
@@ -15,6 +15,8 @@ export interface Ent {
   idle: boolean;
   phase: number;
   flip: boolean;
+  /** Classic chess shape or character. New pieces are characters. */
+  look: Look;
 }
 
 interface Tween {
@@ -77,7 +79,7 @@ export class Scene {
   }
 
   add(army: Army, type: PieceType, x: number, y: number): Ent {
-    const e: Ent = { army, type, x, y, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, flash: 0, idle: true, phase: Math.random() * 6, flip: false };
+    const e: Ent = { army, type, x, y, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, flash: 0, idle: true, phase: Math.random() * 6, flip: false, look: 'character' };
     this.ents.push(e);
     return e;
   }
@@ -191,7 +193,7 @@ export class Scene {
     const order = this.ents.slice().sort((a, b) => a.y - b.y);
     for (const e of order) {
       if (e.alpha <= 0) continue;
-      const bob = e.idle && !this.reducedMotion && Math.sin(this.time * 3.2 + e.phase) > 0.55 ? 1 : 0;
+      const bob = e.idle && e.look === 'character' && !this.reducedMotion && Math.sin(this.time * 3.2 + e.phase) > 0.55 ? 1 : 0;
       const lift = e.z + bob;
       const shadow = Math.max(0.4, 1 - e.z / 30) * Math.min(1, e.sx);
       ctx.globalAlpha = 0.28 * e.alpha;
@@ -206,7 +208,7 @@ export class Scene {
         ctx.translate(0, 8);
       }
       ctx.scale(e.sx * (e.flip ? -1 : 1), e.sy);
-      const s = sprite(e.army, e.type);
+      const s = sprite(e.army, e.type, e.look);
       ctx.drawImage(e.flash > 0 ? s.flash : s.img, -8, -16);
       ctx.restore();
     }

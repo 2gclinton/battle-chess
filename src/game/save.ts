@@ -5,6 +5,8 @@ import type { Brawl } from './brawl';
 export type AnimationMode = 'full' | 'quick' | 'off';
 export interface Settings {
   animations: AnimationMode;
+  /** Classic chess shapes on the board, or the characters standing on team tiles. */
+  pieces: 'classic' | 'characters';
 }
 
 const OLD_GAME_KEY = 'battle-chess.game.v1';
@@ -60,9 +62,9 @@ export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     const animations = raw.animations === 'quick' || raw.animations === 'off' ? raw.animations : 'full';
-    return { animations };
+    return { animations, pieces: raw.pieces === 'characters' ? 'characters' : 'classic' };
   } catch {
-    return { animations: 'full' };
+    return { animations: 'full', pieces: 'classic' };
   }
 }
 
