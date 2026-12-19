@@ -2,6 +2,24 @@
 
 A running record of what was built, in order, with the reasoning behind each step and what was and was not checked. Newest session first.
 
+## 19 December 2026, later: ratings, leaderboards and groups
+
+Greg answered "yes to all" on the five waiting decisions, so ratings were built to those answers.
+
+- **Identity (decision 1).** No sign-up. The phone makes a random id and a secret and keeps them. The nickname is two words from fixed lists (`src/game/names.ts`), changed by stepping through the lists, so nothing can be typed. The service stores the secret only as a hash.
+- **Rated games (decision 3).** Only games from "Find a match" count. The room, not the phone, reports the result, once, and only if both seats hold checked profiles and at least two moves were played. Invite-link games are never rated.
+- **Leaderboards (decision 2).** Everyone, the player's country (read from the connection by the service, never sent by the phone), and groups. A group is made with one tap, gets a word-list name and a six-letter code, and shows every member. A player can be in five groups; a group holds 500.
+- **Storage.** One small database object (`server/src/ranks.ts`) beside the game rooms. It holds an id, two name positions, a country code, a rating and a game count per player. No names, emails or free text.
+- **Checked against a local copy of the service:** registering, a wrong secret, renaming, groups, a rated checkmate (1200 to 1180 and 1220), a resignation before any move (not rated), a forged secret (not rated), all three boards, and the same flow in two phone-sized browsers.
+- **Not checked:** the real Cloudflare service, which is still not deployed. The country shown in local testing is the simulator's.
+- **Known limits:** clearing the browser's data loses the profile; anyone can create profiles, so a determined person could still trade wins between two phones; ratings have no season reset.
+
+### Still waiting
+
+- The Cloudflare setup (two repository secrets and the `ONLINE_URL` variable). Nothing online works for players until then.
+- Buying coins: deferred by decision 4 until the game has players.
+- The title: "Checkmate Brawl" stays as a placeholder.
+
 ## 19 December 2026: attacks, coins, emotes, skins, ratings
 
 Greg asked for at least four outrageous attacks per character, different for each side, a way to earn or buy them, skins and emotes with no chat, and ratings with a leaderboard. He then went offline and asked for as much progress as possible. The work was split into small pull requests that stack, so each can be read on its own.
@@ -38,9 +56,9 @@ Greg asked for at least four outrageous attacks per character, different for eac
 - **Built:** standard Elo in `src/game/rating.ts`: start at 1200, K of 40 for a player's first 20 games and 20 after, floor of 100. Tested.
 - **Not built:** storing ratings and showing a leaderboard. Both need the online service and player identity. See "Waiting on decisions".
 
-## Waiting on decisions
+## Decisions asked on 19 December (all since answered: see the top of this log)
 
-These need Greg, because each changes what the game is or costs money.
+These needed Greg, because each changes what the game is or costs money.
 
 1. **Online service.** Online play, emotes between phones, ratings and leaderboards all need the Cloudflare service deployed. It needs two repository secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) and then the repository variable `ONLINE_URL`.
 2. **Player identity for ratings.** A rating has to belong to someone. Proposed: no sign-up; the game creates a player id on the device and the player picks a nickname from two word lists (for example "Brave Otter"), so no name can be rude. Signing in would only be needed to move a profile to a new phone or to buy coins.

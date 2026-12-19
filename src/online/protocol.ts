@@ -9,9 +9,56 @@ export type Result =
   | { kind: 'resigned'; winner: Color }
   | { kind: 'left'; winner: Color };
 
+/** Proves which player profile a phone holds. The secret never leaves the phone except to the service. */
+export interface Credentials {
+  id: string;
+  secret: string;
+}
+
+export interface RatingShift {
+  before: number;
+  after: number;
+}
+export type RatingChange = Record<Color, RatingShift>;
+
+/** A player as the service describes them. Names are positions in the word lists in `src/game/names.ts`. */
+export interface Profile {
+  id: string;
+  adj: number;
+  animal: number;
+  /** Two-letter country code from the connection, or empty when unknown. */
+  country: string;
+  rating: number;
+  games: number;
+  groups: GroupInfo[];
+}
+
+export interface GroupInfo {
+  code: string;
+  adj: number;
+  place: number;
+}
+
+export type BoardScope = 'global' | 'country' | 'group';
+export interface BoardRow {
+  rank: number;
+  adj: number;
+  animal: number;
+  country: string;
+  rating: number;
+  games: number;
+  me: boolean;
+}
+export interface Board {
+  rows: BoardRow[];
+  /** The asking player's place in this list, if they are in it. */
+  mine: { rank: number; rating: number } | null;
+  total: number;
+}
+
 export type ClientMessage =
   /** First message on every connection. The key proves which seat a returning player holds. */
-  | { t: 'join'; key?: string }
+  | { t: 'join'; key?: string; player?: Credentials }
   | { t: 'move'; from: string; to: string; promotion?: PieceType }
   | { t: 'resign' }
   /** Claims the win when the opponent has been away too long. Only honoured in matched games. */
@@ -32,6 +79,8 @@ export type ServerMessage =
   | { t: 'presence'; present: Presence; awaySince: number | null }
   | { t: 'over'; result: Result }
   | { t: 'emote'; from: Color; id: string }
+  /** Sent once when a rated game ends: each side's rating before and after. */
+  | { t: 'rated'; change: RatingChange }
   | { t: 'error'; code: 'full' | 'no-room' | 'bad-message' };
 
 export type LobbyMessage = { t: 'waiting' } | { t: 'matched'; code: string };

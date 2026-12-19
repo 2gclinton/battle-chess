@@ -13,6 +13,10 @@ export interface RoomData {
   /** True when the room came from open matching, not an invite. */
   matched: boolean;
   created: number;
+  /** Matched games only: the player profile in each seat, once the service has checked it. */
+  players?: { w?: string; b?: string };
+  /** Set once the result has been counted towards ratings, so it is never counted twice. */
+  rated?: boolean;
 }
 
 export function newRoom(matched: boolean, now: number): RoomData {
@@ -65,4 +69,19 @@ export function claimWin(room: RoomData, color: Color, now: number): Result | nu
   if (gone === null || now - gone < CLAIM_AFTER_MS) return null;
   room.result = { kind: 'left', winner: color };
   return room.result;
+}
+
+/** Fewer moves than this and a game does not count, so nobody gains from an opponent who never showed up. */
+export const RATED_MIN_PLIES = 2;
+
+/**
+ * White's score if this finished game should count towards ratings, otherwise null.
+ * Only games from open matching count, and only once, between two different known players.
+ */
+export function ratedScore(room: RoomData): 0 | 0.5 | 1 | null {
+  if (!room.matched || room.rated || !room.result) return null;
+  const { w, b } = room.players ?? {};
+  if (!w || !b || w === b) return null;
+  if (Game.fromSave(room.pgn).history().length < RATED_MIN_PLIES) return null;
+  return 'winner' in room.result ? (room.result.winner === 'w' ? 1 : 0) : 0.5;
 }

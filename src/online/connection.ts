@@ -1,5 +1,6 @@
 import { loadSeat, saveSeat } from '../game/save';
 import type { ClientMessage, LobbyMessage, ServerMessage } from './protocol';
+import { knownIdentity } from './profile';
 
 /** The phone's side of online play. The address of the service is set when the site is built. */
 
@@ -36,7 +37,9 @@ export function joinRoom(code: string, onMessage: (message: ServerMessage) => vo
     ws = socket;
     socket.onopen = () => {
       attempt = 0;
-      socket.send(JSON.stringify({ t: 'join', key: loadSeat(code) } satisfies ClientMessage));
+      // A profile, if this phone has one, lets a matched game count towards its rating.
+      const me = knownIdentity();
+      socket.send(JSON.stringify({ t: 'join', key: loadSeat(code), ...(me ? { player: { id: me.id, secret: me.secret } } : {}) } satisfies ClientMessage));
     };
     socket.onmessage = (event) => {
       if (event.data === 'pong' || typeof event.data !== 'string') return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLAIM_AFTER_MS } from '../../src/online/protocol';
-import { claimWin, newRoom, playMove, resign, takeSeat } from './room';
+import { claimWin, newRoom, playMove, ratedScore, resign, takeSeat } from './room';
 
 let n = 0;
 const key = (): string => `k${++n}`;
@@ -60,5 +60,50 @@ describe('game room', () => {
     const room = newRoom(false, 0);
     takeSeat(room, undefined, key, 'w');
     expect(claimWin(room, 'w', 10_000_000)).toBeNull();
+  });
+
+  describe('rated games', () => {
+    const played = (matched: boolean): ReturnType<typeof newRoom> => {
+      const room = newRoom(matched, 0);
+      room.players = { w: 'white-player', b: 'black-player' };
+      playMove(room, 'w', 'f2', 'f3');
+      playMove(room, 'b', 'e7', 'e5');
+      playMove(room, 'w', 'g2', 'g4');
+      playMove(room, 'b', 'd8', 'h4');
+      return room;
+    };
+
+    it('counts a finished matched game between two known players, from White\'s side', () => {
+      expect(ratedScore(played(true))).toBe(0);
+      const resigned = newRoom(true, 0);
+      resigned.players = { w: 'a', b: 'b' };
+      playMove(resigned, 'w', 'e2', 'e4');
+      playMove(resigned, 'b', 'e7', 'e5');
+      resign(resigned, 'b');
+      expect(ratedScore(resigned)).toBe(1);
+    });
+
+    it('never counts an invite game, an unfinished game, or the same game twice', () => {
+      expect(ratedScore(played(false))).toBeNull();
+      const unfinished = newRoom(true, 0);
+      unfinished.players = { w: 'a', b: 'b' };
+      expect(ratedScore(unfinished)).toBeNull();
+      const twice = played(true);
+      twice.rated = true;
+      expect(ratedScore(twice)).toBeNull();
+    });
+
+    it('does not count a game with a missing player, one player in both seats, or no real play', () => {
+      const lone = played(true);
+      lone.players = { w: 'a' };
+      expect(ratedScore(lone)).toBeNull();
+      const self = played(true);
+      self.players = { w: 'a', b: 'a' };
+      expect(ratedScore(self)).toBeNull();
+      const empty = newRoom(true, 0);
+      empty.players = { w: 'a', b: 'b' };
+      resign(empty, 'w');
+      expect(ratedScore(empty)).toBeNull();
+    });
   });
 });

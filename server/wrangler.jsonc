@@ -6,10 +6,15 @@
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "GameRoom" },
-      { "name": "LOBBY", "class_name": "Lobby" }
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "RANKS", "class_name": "Ranks" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] },
+    // Ratings, leaderboards and groups.
+    { "tag": "v2", "new_sqlite_classes": ["Ranks"] }
+  ],
   "vars": {
     // Sites allowed to use the service: the live game and local development.
     "ALLOWED_ORIGINS": "https://gclinton.com,http://localhost:5173,http://localhost:4173"
