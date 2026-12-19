@@ -4,6 +4,7 @@ import '@fontsource/pixelify-sans/latin-600.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import type { Route } from './ui/dom';
+import { computerMenu } from './ui/computerMenu';
 import { gallery } from './ui/gallery';
 import { gameScreen } from './ui/gameScreen';
 import { home } from './ui/home';
@@ -22,6 +23,10 @@ function go(route: Route): void {
         ? gallery
         : route === 'online'
           ? onlineMenu
+          : route === 'computer'
+            ? computerMenu
+            : route.startsWith('bot:')
+              ? gameScreen({ kind: 'local', resume: false, computer: { level: route.split(':')[1]!, side: route.endsWith(':b') ? 'b' : 'w' } })
           : route.startsWith('room:')
             ? gameScreen({ kind: 'online', code: route.slice(5) })
             : gameScreen({ kind: 'local', resume: route === 'continue' });

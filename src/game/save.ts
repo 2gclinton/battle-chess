@@ -5,21 +5,37 @@ export interface Settings {
   animations: AnimationMode;
 }
 
-const GAME_KEY = 'battle-chess.game.v1';
+const OLD_GAME_KEY = 'battle-chess.game.v1';
+const GAME_KEY = 'battle-chess.game.v2';
 const SETTINGS_KEY = 'battle-chess.settings.v1';
 const ONLINE_KEY = 'battle-chess.online.v1';
 
-export function saveGame(pgn: string): void {
+/** One local game is kept: either two players on this device, or a game against the computer. */
+export interface SavedGame {
+  pgn: string;
+  computer?: { level: string; side: 'w' | 'b' };
+}
+
+export function saveGame(game: SavedGame): void {
   try {
-    localStorage.setItem(GAME_KEY, pgn);
+    localStorage.setItem(GAME_KEY, JSON.stringify(game));
   } catch {
     /* The game still plays without saving. */
   }
 }
 
-export function loadGame(): string | null {
+export function loadGame(): SavedGame | null {
   try {
-    return localStorage.getItem(GAME_KEY);
+    const raw = localStorage.getItem(GAME_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<SavedGame>;
+      if (typeof saved.pgn !== 'string') return null;
+      const c = saved.computer;
+      return c && typeof c.level === 'string' && (c.side === 'w' || c.side === 'b') ? { pgn: saved.pgn, computer: { level: c.level, side: c.side } } : { pgn: saved.pgn };
+    }
+    // Games saved before the computer opponent existed were plain text.
+    const old = localStorage.getItem(OLD_GAME_KEY);
+    return old ? { pgn: old } : null;
   } catch {
     return null;
   }
@@ -28,6 +44,7 @@ export function loadGame(): string | null {
 export function clearGame(): void {
   try {
     localStorage.removeItem(GAME_KEY);
+    localStorage.removeItem(OLD_GAME_KEY);
   } catch {
     /* Nothing to clear. */
   }

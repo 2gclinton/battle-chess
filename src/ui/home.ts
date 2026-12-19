@@ -38,7 +38,8 @@ export const home: Screen = (root, go) => {
     el('div', { className: 'stack' }, [
       ...(hasSave ? [button('Continue game', true, () => go('continue'))] : []),
       ...(onlineCode ? [button('Rejoin online game', !hasSave, () => go(`room:${onlineCode}`))] : []),
-      button('New game: two players, one phone', !hasSave && !onlineCode, () => go('new-game')),
+      button('Play the computer', !hasSave && !onlineCode, () => go('computer')),
+      button('Two players, one phone', false, () => go('new-game')),
       ...(ONLINE_URL ? [button('Play online', false, () => go('online'))] : []),
       button('Battle gallery', false, () => go('gallery')),
     ]),

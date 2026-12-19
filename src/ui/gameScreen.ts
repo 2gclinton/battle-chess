@@ -5,6 +5,7 @@ import type { PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
+import { browserEngine, levelById, type Engine } from '../ai/engine';
 import { CLAIM_AFTER_MS, type Presence, type Result, type ServerMessage } from '../online/protocol';
 import { el, fitCanvas, type Screen } from './dom';
 import { PIECE_NAMES, spriteIcon } from './gallery';
@@ -12,7 +13,7 @@ import { startLoop } from './loop';
 
 /** The chess board, with a battle on every capture. Two players share one device, or each plays on their own online. */
 
-export type GameMode = { kind: 'local'; resume: boolean } | { kind: 'online'; code: string };
+export type GameMode = { kind: 'local'; resume: boolean; computer?: { level: string; side: Color } } | { kind: 'online'; code: string };
 type RemoteMove = Extract<ServerMessage, { t: 'move' }>;
 
 const SIDE: Record<Color, string> = { w: 'Heroes', b: 'Skeletons' };
@@ -41,12 +42,19 @@ function movesText(history: string[]): string {
 export function gameScreen(mode: GameMode): Screen {
   return (root, go) => {
     const online = mode.kind === 'online' ? mode : null;
-    const saved = mode.kind === 'local' && mode.resume ? loadGame() : null;
-    let game = saved ? Game.fromSave(saved) : new Game();
-    if (mode.kind === 'local' && !mode.resume) clearGame();
+    const local = mode.kind === 'local' ? mode : null;
+    const saved = local?.resume ? loadGame() : null;
+    let game = saved ? Game.fromSave(saved.pgn) : new Game();
+    if (local && !local.resume) clearGame();
+    // Set when the opponent is the computer. `side` is the player's own.
+    const bot = (local?.resume ? saved?.computer : local?.computer) ?? null;
+    const level = bot ? levelById(bot.level) : null;
+    let engine: Engine | null = null;
+    let thinking = 0;
+    const store = (): void => saveGame(bot ? { pgn: game.toSave(), computer: bot } : { pgn: game.toSave() });
 
-    // Online only. `me` is this device's side once the room has answered.
-    let me: Color | null = null;
+    // This device's side: fixed against the computer, known online once the room has answered, unset when sharing a phone.
+    let me: Color | null = bot ? bot.side : null;
     let connected = false;
     let present: Presence = { w: false, b: false };
     let awaySince: number | null = null;
@@ -73,7 +81,7 @@ export function gameScreen(mode: GameMode): Screen {
       return { x: p.col * SQUARE, y: p.row * SQUARE };
     };
     const over = (): Outcome | Result => (online ? result : game.outcome());
-    const myTurn = (): boolean => !online || (me !== null && connected && !sent && game.turn() === me);
+    const myTurn = (): boolean => (online ? me !== null && connected && !sent && game.turn() === me : !bot || game.turn() === bot.side);
     const settings = loadSettings();
     const scene = new Scene(BOARD, BOARD);
     const ents = new Map<string, Ent>();
@@ -176,8 +184,16 @@ export function gameScreen(mode: GameMode): Screen {
         newButton.textContent = done || fatal ? 'Back to home' : restartArmed ? 'Tap again to resign' : 'Resign';
         newButton.disabled = !me && !fatal;
       } else {
-        turn.textContent = done ? 'Game over' : `${SIDE[game.turn()]} to move`;
-        status.textContent = pendingPromotion ? 'Choose a piece for your pawn.' : done ? outcomeText(done, null) : game.inCheck() ? 'Check!' : '';
+        turn.textContent = done ? 'Game over' : !bot ? `${SIDE[game.turn()]} to move` : game.turn() === bot.side ? 'Your move' : 'Computer thinking…';
+        status.textContent = pendingPromotion
+          ? 'Choose a piece for your pawn.'
+          : done
+            ? outcomeText(done, me)
+            : game.inCheck()
+              ? 'Check!'
+              : bot && level
+                ? `You are the ${SIDE[bot.side]}. Level: ${level.name}.`
+                : '';
         newButton.textContent = restartArmed ? 'Tap again to start over' : 'New game';
       }
       inviteBox.hidden = !waitingToStart;
@@ -269,6 +285,23 @@ export function gameScreen(mode: GameMode): Screen {
         after?.();
         render();
         playQueued();
+        think();
+      });
+    }
+
+    /** Asks the computer for its move when it is its turn. A newer request, undo or restart cancels an older one. */
+    function think(): void {
+      if (!bot || !level || busy || over() || game.turn() === bot.side) return;
+      const ticket = ++thinking;
+      engine ??= browserEngine();
+      // A short pause so the reply does not land the instant the player lets go.
+      const pause = new Promise((resolve) => window.setTimeout(resolve, 450));
+      void Promise.all([engine.bestMove(game.engineHistory(), game.engineMoves(), level), pause]).then(([move]) => {
+        if (ticket !== thinking || !move) return;
+        const done = game.move(move.from, move.to, move.promotion);
+        if (!done) return;
+        store();
+        show(done);
       });
     }
 
@@ -293,7 +326,7 @@ export function gameScreen(mode: GameMode): Screen {
       }
       const done = game.move(from, to, promotion);
       if (!done) return;
-      saveGame(game.toSave());
+      store();
       show(done);
     }
 
@@ -393,12 +426,16 @@ export function gameScreen(mode: GameMode): Screen {
     });
     undoButton.onclick = () => {
       if (busy || !game.undo()) return;
-      saveGame(game.toSave());
+      // Against the computer, take back its reply as well so it is the player's turn again.
+      thinking++;
+      if (bot && game.turn() !== bot.side && game.history().length > 0) game.undo();
+      store();
       selected = null;
       targets = [];
       lastMove = pendingPromotion = null;
       sync();
       render();
+      think();
     };
     modeButton.onclick = () => {
       settings.animations = MODES[(MODES.indexOf(settings.animations) + 1) % MODES.length]!;
@@ -450,6 +487,7 @@ export function gameScreen(mode: GameMode): Screen {
       }
       window.clearTimeout(restartArmed);
       restartArmed = 0;
+      thinking++;
       game = new Game();
       clearGame();
       selected = null;
@@ -457,6 +495,7 @@ export function gameScreen(mode: GameMode): Screen {
       lastMove = pendingPromotion = null;
       sync();
       render();
+      think();
     };
 
     let scale = 4;
@@ -467,6 +506,7 @@ export function gameScreen(mode: GameMode): Screen {
     fit();
     sync();
     render();
+    think();
     const stop = startLoop(scene, ctx, () => scale);
     // The claim button appears once the opponent has been away long enough, so look again now and then.
     const tick = online ? window.setInterval(render, 5000) : 0;
@@ -480,6 +520,8 @@ export function gameScreen(mode: GameMode): Screen {
       stop();
       conn?.close();
       window.clearInterval(tick);
+      thinking++;
+      engine?.dispose();
       window.clearTimeout(restartArmed);
       window.removeEventListener('resize', fit);
     };
