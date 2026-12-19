@@ -10,6 +10,7 @@ import { gameScreen } from './ui/gameScreen';
 import { home } from './ui/home';
 import { onlineMenu } from './ui/onlineMenu';
 import { ranks } from './ui/ranks';
+import { powers } from './ui/powers';
 import { cleanCode } from './online/protocol';
 
 import { wear } from './engine/sprites';
@@ -31,6 +32,8 @@ function go(route: Route): void {
         ? gallery
         : route === 'ranks'
           ? ranks
+        : route === 'powers'
+          ? powers
         : route === 'online'
           ? onlineMenu
           : route === 'computer'

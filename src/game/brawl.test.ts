@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { afterMove, allowed, canPlay, CARD_IDS, deal, NO_LIMITS, options, playCard, rewind, type Brawl, type CardId } from './brawl';
+import { afterMove, allowed, canPlay, CARD_IDS, CARDS, deal, NO_LIMITS, options, playCard, rewind, type Brawl, type CardId } from './brawl';
 import { Game } from './chess';
 
 const START = new Chess().fen();
@@ -20,7 +20,7 @@ describe('brawl cards', () => {
     let played = 0;
     for (const card of CARD_IDS.filter((c) => c !== 'wind')) {
       for (const first of options(s, card, [])) {
-        const seconds = card === 'swap' ? options(s, card, [first]) : [null];
+        const seconds = CARDS[card].prompts.length === 2 ? options(s, card, [first]) : [null];
         for (const second of seconds) {
           const next = playCard(s, card, second ? [first, second] : [first])!;
           expect(next, `${card} ${first} ${second}`).not.toBeNull();
@@ -117,5 +117,58 @@ describe('brawl cards', () => {
     for (const [a, b] of [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] as const) s = afterMove(s, g.move(a, b)!, g.fen());
     expect(s.lostPawns).toEqual({ w: 0, b: 1 });
     expect(s.log).toEqual(['e4', 'd5', 'exd5']);
+  });
+
+  describe('library powers', () => {
+    const one = (fen: string, card: CardId, picks: string[]): string | null => playCard(state(fen), card, picks)?.fen.split(' ')[0] ?? null;
+
+    it('deals only from the powers that are unlocked', () => {
+      const d = deal(Math.random, ['shield', 'sprint', 'rally']);
+      expect([...d.hands.w].sort()).toEqual(['rally', 'shield', 'sprint']);
+      expect([...d.hands.b].sort()).toEqual(['rally', 'shield', 'sprint']);
+      expect(deal(Math.random, ['shield']).hands.w).toHaveLength(3);
+    });
+
+    it('fortify pulls a pawn back one square, but never onto the first row or an occupied square', () => {
+      expect(one('4k3/8/8/8/4P3/8/8/4K3 w - - 0 1', 'fortify', ['e4'])).toBe('4k3/8/8/8/8/4P3/8/4K3');
+      expect(one('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'fortify', ['e2'])).toBeNull();
+      expect(one('4k3/8/8/8/4P3/4N3/8/4K3 w - - 0 1', 'fortify', ['e4'])).toBeNull();
+    });
+
+    it('leap moves a rook, bishop or queen a knight jump to an empty square, never a capture', () => {
+      expect(one('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', 'leap', ['a1', 'b3'])).toBe('4k3/8/8/8/8/1R6/8/4K3');
+      expect(one('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', 'leap', ['a1', 'a3'])).toBeNull();
+      expect(one('4k3/8/8/8/8/1p6/8/R3K3 w - - 0 1', 'leap', ['a1', 'b3'])).toBeNull();
+      expect(one('4k3/8/8/8/8/8/8/N3K3 w - - 0 1', 'leap', ['a1', 'b3'])).toBeNull();
+    });
+
+    it('shove pushes an enemy piece back one square, never a king, never a pawn onto its first row', () => {
+      expect(one('4k3/8/8/3n4/8/8/8/4K3 w - - 0 1', 'shove', ['d5'])).toBe('4k3/8/3n4/8/8/8/8/4K3');
+      expect(one('4k3/3p4/8/8/8/8/8/4K3 w - - 0 1', 'shove', ['d7'])).toBeNull();
+      expect(one('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'shove', ['e8'])).toBeNull();
+      expect(one('3rk3/3n4/8/8/8/8/8/4K3 w - - 0 1', 'shove', ['d7'])).toBeNull();
+    });
+
+    it('mirror sends a piece to the same row on the other wing if that square is empty', () => {
+      expect(one('4k3/8/8/8/8/8/8/RN2K3 w - - 0 1', 'mirror', ['b1'])).toBe('4k3/8/8/8/8/8/8/R3K1N1');
+      expect(one('4k3/8/8/8/8/8/8/RN2K1N1 w - - 0 1', 'mirror', ['b1'])).toBeNull();
+    });
+
+    it('recall brings a piece, not a pawn, home to an empty first-row square', () => {
+      expect(one('4k3/8/8/3Q4/8/8/8/4K3 w - - 0 1', 'recall', ['d5', 'd1'])).toBe('4k3/8/8/8/8/8/8/3QK3');
+      expect(one('4k3/8/8/3P4/8/8/8/4K3 w - - 0 1', 'recall', ['d5', 'd1'])).toBeNull();
+      expect(one('4k3/8/8/3Q4/8/8/8/4K3 w - - 0 1', 'recall', ['d5', 'd2'])).toBeNull();
+    });
+
+    it('knighting turns a pawn into a knight where it stands', () => {
+      expect(one('4k3/8/8/8/4P3/8/8/4K3 w - - 0 1', 'knighting', ['e4'])).toBe('4k3/8/8/8/4N3/8/8/4K3');
+      expect(one('4k3/8/8/8/4B3/8/8/4K3 w - - 0 1', 'knighting', ['e4'])).toBeNull();
+    });
+
+    it('refuses any power that would leave your own king in check', () => {
+      // The pawn on e2 blocks the rook. Pulling the knight-to-be away is fine, but moving the blocker is not.
+      expect(one('4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', 'mirror', ['e2'])).toBeNull();
+      expect(one('4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', 'leap', ['e2', 'f4'])).toBeNull();
+    });
   });
 });

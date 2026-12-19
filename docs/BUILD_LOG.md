@@ -2,6 +2,18 @@
 
 A running record of what was built, in order, with the reasoning behind each step and what was and was not checked. Newest session first.
 
+## 19 December 2026, evening: powers earned through experience
+
+Greg: coins buy attacks, skins and emotes; the special powers are not for sale and are earned through experience points, with a library of powers to attain. Read as: the Brawl power cards are the special powers.
+
+- **Experience.** 5 for a capture, 5 for playing a power, 30 for a finished game, 20 to 80 more for beating the computer, 50 for an online win. It uses the same once-per-move guard as coins, so undo cannot farm it. It cannot be bought.
+- **Levels.** Each level takes 100 more experience than the last: level 2 at 100, level 5 at 1,000, level 10 at 4,500. A game is worth roughly 100, so level 10 is about 45 games.
+- **Library.** Twelve powers. Shield, Sprint and Rally are open from the start so Brawl can always deal a hand. The rest open one per level: Freeze, Fortify, Swap, Leap, Shove, Mirror, Recall, Knighting, Second wind.
+- **Six new powers** (Fortify, Leap, Shove, Mirror, Recall, Knighting). Each follows the Brawl rule: it costs the turn, never captures, never targets a king, and leaves a legal chess position. They reuse the existing check that refuses any power leaving your own king in check.
+- **Brawl** now deals three powers to each side from the ones unlocked on the device.
+- **Checked:** 144 tests, including each new power's rules and the sweep that plays every power on every possible square. In a phone-sized browser: the library, a level-up message on reaching level 2, a new player's hand, and Knighting and Shove played in a game.
+- **Not built:** Brawl against the computer or online, so powers are still for two players on one phone.
+
 ## 19 December 2026, later: ratings, leaderboards and groups
 
 Greg answered "yes to all" on the five waiting decisions, so ratings were built to those answers.
