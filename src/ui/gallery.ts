@@ -1,0 +1,135 @@
+import { drawSquares, squareOrigin } from '../engine/board';
+import { duel } from '../engine/duel';
+import { Scene, type Ent } from '../engine/scene';
+import { PIECE_TYPES, sprite, type Army, type PieceType } from '../engine/sprites';
+import { el, fitCanvas, type Screen } from './dom';
+import { startLoop } from './loop';
+
+/** Battle gallery: watch any piece of either army capture any other. */
+
+export const PIECE_NAMES: Record<PieceType, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const ARMY_NAMES: Record<Army, string> = { hero: 'Hero', skel: 'Skeleton' };
+const COLS = 4;
+const ROWS = 3;
+const FROM = squareOrigin(0, 1);
+const TO = squareOrigin(2, 1);
+
+export function spriteIcon(army: Army, type: PieceType): HTMLCanvasElement {
+  const icon = el('canvas', { width: 16, height: 16 });
+  icon.setAttribute('aria-hidden', 'true');
+  icon.getContext('2d')!.drawImage(sprite(army, type).img, 0, 0);
+  return icon;
+}
+
+export const gallery: Screen = (root, go) => {
+  const state = { army: 'hero' as Army, attacker: 'n' as PieceType, victim: 'p' as PieceType, quick: false, playing: false };
+  const canvas = el('canvas', { className: 'arena' });
+  canvas.setAttribute('role', 'img');
+  const ctx = canvas.getContext('2d')!;
+  const caption = el('p', { className: 'caption' });
+  caption.setAttribute('aria-live', 'polite');
+  const sideRow = el('div', { className: 'row' });
+  const attackerRow = el('div', { className: 'picks' });
+  const victimRow = el('div', { className: 'picks' });
+  const playButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Play the battle' });
+  const speedButton = el('button', { className: 'btn', type: 'button' });
+  const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
+  back.setAttribute('aria-label', 'Back to home');
+  back.onclick = () => go('home');
+
+  root.replaceChildren(
+    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'BATTLE GALLERY' })]),
+    canvas,
+    caption,
+    el('div', { className: 'row' }, [playButton, speedButton]),
+    sideRow,
+    el('div', {}, [el('p', { className: 'label', textContent: 'ATTACKER' }), attackerRow]),
+    el('div', {}, [el('p', { className: 'label', textContent: 'VICTIM' }), victimRow]),
+  );
+
+  const scene = new Scene(COLS * 22, ROWS * 22);
+  scene.background = (c) => drawSquares(c, COLS, ROWS);
+  let scale = 4;
+  const fit = (): void => {
+    scale = fitCanvas(canvas, scene.width, scene.height, Math.min(root.clientWidth - 38, 430));
+  };
+  const foe = (): Army => (state.army === 'hero' ? 'skel' : 'hero');
+  const describe = (): string => `${ARMY_NAMES[state.army]} ${PIECE_NAMES[state.attacker]} takes ${PIECE_NAMES[state.victim]}`;
+  const normalSpeed = (): number => (state.quick ? 1.8 : 1);
+
+  function standPieces(): [Ent, Ent] {
+    scene.clear();
+    return [scene.add(state.army, state.attacker, FROM.x, FROM.y), scene.add(foe(), state.victim, TO.x, TO.y)];
+  }
+
+  function play(): void {
+    scene.speed = normalSpeed();
+    state.playing = true;
+    caption.textContent = describe();
+    canvas.setAttribute('aria-label', `${describe()}, seen from above. Tap to skip.`);
+    void scene.run(async () => {
+      const [attacker, victim] = standPieces();
+      await scene.wait(350);
+      await duel(scene, attacker, victim);
+      state.playing = false;
+      scene.speed = normalSpeed();
+    });
+  }
+
+  function choose(change: Partial<typeof state>): void {
+    Object.assign(state, change);
+    renderControls();
+    play();
+  }
+
+  function renderControls(): void {
+    sideRow.replaceChildren(
+      ...(['hero', 'skel'] as Army[]).map((army) => {
+        const b = el('button', { className: 'btn', type: 'button', textContent: army === 'hero' ? 'Heroes attack' : 'Skeletons attack' });
+        b.setAttribute('aria-pressed', String(state.army === army));
+        b.onclick = () => choose({ army });
+        return b;
+      }),
+    );
+    const picker = (types: PieceType[], army: Army, selected: PieceType, key: 'attacker' | 'victim'): HTMLButtonElement[] =>
+      types.map((type) => {
+        const b = el('button', { className: 'pick', type: 'button' }, [spriteIcon(army, type)]);
+        b.setAttribute('aria-label', `${ARMY_NAMES[army]} ${PIECE_NAMES[type]}`);
+        b.setAttribute('aria-pressed', String(type === selected));
+        b.onclick = () => choose({ [key]: type });
+        return b;
+      });
+    attackerRow.replaceChildren(...picker(PIECE_TYPES, state.army, state.attacker, 'attacker'));
+    // A king is never captured in chess, so it is never a victim.
+    victimRow.replaceChildren(...picker(PIECE_TYPES.filter((t) => t !== 'k'), foe(), state.victim, 'victim'));
+    speedButton.textContent = state.quick ? 'Quick' : 'Full speed';
+    speedButton.setAttribute('aria-pressed', String(state.quick));
+    speedButton.setAttribute('aria-label', 'Quick battles');
+  }
+
+  playButton.onclick = () => play();
+  speedButton.onclick = () => {
+    state.quick = !state.quick;
+    if (!state.playing || scene.speed < 5) scene.speed = normalSpeed();
+    renderControls();
+  };
+  // Tapping the arena skips to the end of the battle. The result is the same either way.
+  const skip = (): void => {
+    if (state.playing) scene.speed = 12;
+  };
+  canvas.addEventListener('pointerdown', skip);
+  window.addEventListener('resize', fit);
+
+  fit();
+  renderControls();
+  standPieces();
+  caption.textContent = describe();
+  canvas.setAttribute('aria-label', `${describe()}, seen from above.`);
+  // With reduced motion on, nothing moves until the player asks for it.
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+  const stop = startLoop(scene, ctx, () => scale);
+  return () => {
+    stop();
+    window.removeEventListener('resize', fit);
+  };
+};

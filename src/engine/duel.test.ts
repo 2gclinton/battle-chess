@@ -32,6 +32,18 @@ describe('duels', () => {
     expect(Object.keys(DEFEAT).sort()).toEqual([...ARMIES].sort());
   });
 
+  it('finishes on the square behind the pawn for an en passant capture', async () => {
+    const sc = new Scene(88, 66);
+    const from = squareOrigin(1, 1);
+    const pawn = squareOrigin(2, 1);
+    const behind = squareOrigin(2, 0);
+    const attacker = sc.add('hero', 'p', from.x, from.y);
+    const victim = sc.add('skel', 'p', pawn.x, pawn.y);
+    await playToEnd(sc, duel(sc, attacker, victim, behind));
+    expect([attacker.x, attacker.y]).toEqual([behind.x, behind.y]);
+    expect(victim.alpha).toBe(0);
+  });
+
   const victims = PIECE_TYPES.filter((t) => t !== 'k');
   const directions: Array<[string, number, number, number, number]> = [
     ['sideways', 0, 1, 2, 1],

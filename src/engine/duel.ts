@@ -233,10 +233,12 @@ export const DEFEAT: Record<Army, Defeat> = {
 
 /**
  * Plays a capture: the attacker walks up, attacks, the victim is defeated, and the
- * attacker finishes standing exactly where the victim stood. The chess move is already
- * decided before this runs, so the scene can be skipped without changing the game.
+ * attacker finishes standing exactly on its destination square. That is where the victim
+ * stood, except for en passant, where the caller passes the square behind the pawn.
+ * The chess move is already decided before this runs, so the scene can be skipped
+ * without changing the game.
  */
-export async function duel(sc: Scene, attacker: Ent, victim: Ent): Promise<void> {
+export async function duel(sc: Scene, attacker: Ent, victim: Ent, finish?: { x: number; y: number }): Promise<void> {
   const ax = attacker.x;
   const ay = attacker.y;
   const targetX = victim.x;
@@ -268,15 +270,17 @@ export async function duel(sc: Scene, attacker: Ent, victim: Ent): Promise<void>
       attacker.z = Math.sin(p * Math.PI) * 5;
     });
   }
+  const endX = finish?.x ?? targetX;
+  const endY = finish?.y ?? targetY;
   const mx = attacker.x;
   const my = attacker.y;
   await sc.tween(300, (p) => {
-    attacker.x = mx + (targetX - mx) * p;
-    attacker.y = my + (targetY - my) * p;
+    attacker.x = mx + (endX - mx) * p;
+    attacker.y = my + (endY - my) * p;
     attacker.z = Math.sin(p * Math.PI) * 3;
   });
-  attacker.x = targetX;
-  attacker.y = targetY;
+  attacker.x = endX;
+  attacker.y = endY;
   attacker.z = 0;
   attacker.rot = 0;
   attacker.sx = attacker.sy = 1;
