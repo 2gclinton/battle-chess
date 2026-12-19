@@ -6,7 +6,7 @@ This is an original game in the battle chess genre, with its own characters and 
 
 ## Status
 
-Milestone 0, the proof of concept: one screen where any piece of either army captures any other, built to prove the art style, the duel engine and the offline install. Chess rules, the computer opponent and the full board come in later milestones.
+Milestone 1, playable chess: full rules on the pixel board for two players on one device, with a battle on every capture, undo, and a game that is saved on the device and can be continued. The computer opponent and Brawl mode come in later milestones.
 
 ## Run it
 
@@ -26,7 +26,8 @@ Merges to `main` deploy to GitHub Pages. One-time setup: in the repository setti
 - `src/engine/scene.ts` advances everything that moves. It needs no browser, so tests can step its clock.
 - `src/engine/duel.ts` holds one attack per piece type and one defeat per army. A duel always ends with the attacker standing exactly on the captured square, and a test checks that for every pairing.
 - `src/engine/board.ts` draws the squares.
-- `src/main.ts` is the milestone 0 screen.
+- `src/game` holds the chess rules (a thin layer over chess.js) and saving.
+- `src/ui` holds the screens: home, game and battle gallery. `src/main.ts` switches between them.
 
 The chess move is decided before a duel plays, so a duel can be sped up or skipped without changing the game.
 

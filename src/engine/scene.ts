@@ -62,6 +62,8 @@ export class Scene {
   time = 0;
   reducedMotion = false;
   background: ((ctx: CanvasRenderingContext2D) => void) | null = null;
+  /** Where the view is centred, in world pixels, and how far it is zoomed in. */
+  camera: { x: number; y: number; zoom: number };
   private tweens: Tween[] = [];
   private particles: Particle[] = [];
   private effects: Effect[] = [];
@@ -70,7 +72,9 @@ export class Scene {
   constructor(
     readonly width: number,
     readonly height: number,
-  ) {}
+  ) {
+    this.camera = { x: width / 2, y: height / 2, zoom: 1 };
+  }
 
   add(army: Army, type: PieceType, x: number, y: number): Ent {
     const e: Ent = { army, type, x, y, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, flash: 0, idle: true, phase: Math.random() * 6, flip: false };
@@ -176,7 +180,12 @@ export class Scene {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0f1020';
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.setTransform(scale, 0, 0, scale, shx * scale, shy * scale);
+    const z = this.camera.zoom;
+    const k = scale * z;
+    // Keep the view inside the world so zooming near an edge never shows empty space.
+    const cx = Math.min(Math.max(this.camera.x, this.width / (2 * z)), this.width - this.width / (2 * z));
+    const cy = Math.min(Math.max(this.camera.y, this.height / (2 * z)), this.height - this.height / (2 * z));
+    ctx.setTransform(k, 0, 0, k, Math.round((this.width * scale) / 2 - cx * k) + shx * scale, Math.round((this.height * scale) / 2 - cy * k) + shy * scale);
     ctx.imageSmoothingEnabled = false;
     this.background?.(ctx);
     const order = this.ents.slice().sort((a, b) => a.y - b.y);
