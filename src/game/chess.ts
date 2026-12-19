@@ -1,4 +1,5 @@
 import { Chess, type Square } from 'chess.js';
+import { allowed, NO_LIMITS, type Limits } from './brawl';
 import type { Army, PieceType } from './types';
 
 /** The rules of chess. Everything else asks this module what is legal and what just happened. */
@@ -39,6 +40,24 @@ export type Outcome = { kind: 'checkmate'; winner: Color } | { kind: 'draw'; rea
 
 export class Game {
   private chess = new Chess();
+  /** Brawl mode only: what a power card stops the side to move from doing. */
+  private limits: Limits = NO_LIMITS;
+
+  /** Starts from a position instead of the opening. The moves before it are not known. */
+  static fromFen(fen: string, limits: Limits = NO_LIMITS): Game {
+    const g = new Game();
+    try {
+      g.chess = new Chess(fen);
+      g.limits = limits;
+    } catch {
+      g.chess = new Chess();
+    }
+    return g;
+  }
+
+  fen(): string {
+    return this.chess.fen();
+  }
 
   /** Rebuilds a game from saved text. Returns a fresh game if the text cannot be read. */
   static fromSave(pgn: string): Game {
@@ -71,6 +90,7 @@ export class Game {
   targets(from: string): Target[] {
     const seen = new Map<string, Target>();
     for (const m of this.chess.moves({ square: from as Square, verbose: true })) {
+      if (!allowed(m, this.limits)) continue;
       seen.set(m.to, { to: m.to, capture: m.flags.includes('c') || m.flags.includes('e'), promotion: m.flags.includes('p') });
     }
     return [...seen.values()];
@@ -82,12 +102,14 @@ export class Game {
   }
 
   move(from: string, to: string, promotion?: PieceType): MoveResult | null {
+    if (!this.targets(from).some((t) => t.to === to)) return null;
     let m;
     try {
       m = this.chess.move({ from, to, promotion });
     } catch {
       return null;
     }
+    this.limits = NO_LIMITS;
     const result: MoveResult = { from: m.from, to: m.to, color: m.color, piece: m.piece, san: m.san };
     if (m.captured) {
       result.captured = m.captured;

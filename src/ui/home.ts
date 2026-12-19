@@ -40,6 +40,7 @@ export const home: Screen = (root, go) => {
       ...(onlineCode ? [button('Rejoin online game', !hasSave, () => go(`room:${onlineCode}`))] : []),
       button('Play the computer', !hasSave && !onlineCode, () => go('computer')),
       button('Two players, one phone', false, () => go('new-game')),
+      button('Brawl: two players with power cards', false, () => go('brawl')),
       ...(ONLINE_URL ? [button('Play online', false, () => go('online'))] : []),
       button('Battle gallery', false, () => go('gallery')),
     ]),

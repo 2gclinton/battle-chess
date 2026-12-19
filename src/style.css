@@ -51,3 +51,4 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .row.wrap .btn { flex: 1 1 40%; }
 .btn.side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 2px; font-size: 15px; }
 .btn.side canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.btn.card { min-height: 52px; border-color: #4aa8ff; font-size: 16px; padding: 0 4px; }
