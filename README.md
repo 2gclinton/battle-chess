@@ -1,6 +1,6 @@
-# battle-chess
+# Bonkmate
 
-A chess game for the browser in which every capture plays out as a short top-down pixel art duel. It installs to a phone, tablet or laptop and plays with no network. "Checkmate Brawl" is a working title.
+A chess game for the browser in which every capture plays out as a short top-down pixel art duel. It installs to a phone, tablet or laptop and plays with no network.
 
 This is an original game in the battle chess genre, with its own characters and scenes.
 

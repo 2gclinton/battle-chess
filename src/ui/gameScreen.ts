@@ -764,7 +764,7 @@ export function gameScreen(mode: GameMode): Screen {
       const url = inviteLink(online.code);
       try {
         if (navigator.share) {
-          await navigator.share({ title: 'Checkmate Brawl', text: 'Play me at chess. Every capture is a fight.', url });
+          await navigator.share({ title: 'Bonkmate', text: 'Play me at chess. Every capture is a fight.', url });
           return;
         }
         await navigator.clipboard.writeText(url);

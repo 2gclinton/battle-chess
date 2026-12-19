@@ -77,7 +77,7 @@ These needed Greg, because each changes what the game is or costs money.
 3. **What "local" means on the leaderboard.** Proposed: country, taken from the connection, plus optional groups joined by a code, such as a class or a school. A group board is the more useful one for a school.
 4. **Which games are rated.** Proposed: open matching only. Invite-link games between friends stay unrated so nobody can trade wins.
 5. **Buying coins.** Needs a payment provider (Stripe is the likely choice), accounts so a purchase survives a new phone, a purchase gate for children, and a check of app-store and school rules. Proposed: leave this until the game has players, and keep everything earnable by play.
-6. **The game's real title.** "Checkmate Brawl" is still a placeholder.
+6. **The game's real title.** Decided 2026-12-19: Bonkmate. The repository is still named battle-chess, so the site address is unchanged.
 
 ## Earlier work
 
