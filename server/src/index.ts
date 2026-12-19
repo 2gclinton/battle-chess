@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CODE_ALPHABET, CODE_LENGTH, cleanCode, type ClientMessage, type LobbyMessage, type Presence, type ServerMessage } from '../../src/online/protocol';
 import type { Color } from '../../src/game/chess';
+import { EMOTE_GAP_MS, emoteById } from '../../src/game/emotes';
 import { awaySince, claimWin, newRoom, playMove, resign, takeSeat, type RoomData } from './room';
 
 /**
@@ -156,6 +157,14 @@ export class GameRoom extends DurableObject<Env> {
       if (!result) return;
       await this.save(room);
       this.broadcast({ t: 'over', result });
+    } else if (message.t === 'emote') {
+      // Only ids on the shared list are passed on, and not too often.
+      const emote = emoteById(message.id);
+      const seat = (ws.deserializeAttachment() ?? {}) as { color?: Color; emoteAt?: number };
+      const now = Date.now();
+      if (!emote || (seat.emoteAt && now - seat.emoteAt < EMOTE_GAP_MS)) return;
+      ws.serializeAttachment({ ...seat, emoteAt: now });
+      this.broadcast({ t: 'emote', from: color, id: emote.id }, ws);
     }
   }
 

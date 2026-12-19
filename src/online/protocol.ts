@@ -16,6 +16,8 @@ export type ClientMessage =
   | { t: 'resign' }
   /** Claims the win when the opponent has been away too long. Only honoured in matched games. */
   | { t: 'claim' }
+  /** A preset emote by id. Anything not on the list is ignored. */
+  | { t: 'emote'; id: string }
   | { t: 'sync' };
 
 export interface Presence {
@@ -29,6 +31,7 @@ export type ServerMessage =
   | { t: 'move'; from: string; to: string; promotion?: PieceType; ply: number; result: Result | null }
   | { t: 'presence'; present: Presence; awaySince: number | null }
   | { t: 'over'; result: Result }
+  | { t: 'emote'; from: Color; id: string }
   | { t: 'error'; code: 'full' | 'no-room' | 'bad-message' };
 
 export type LobbyMessage = { t: 'waiting' } | { t: 'matched'; code: string };
