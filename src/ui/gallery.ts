@@ -1,5 +1,5 @@
 import { drawSquares, squareOrigin } from '../engine/board';
-import { duel } from '../engine/duel';
+import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
 import { PIECE_TYPES, sprite, type Army, type PieceType } from '../engine/sprites';
 import { el, fitCanvas, type Screen } from './dom';
@@ -22,7 +22,7 @@ export function spriteIcon(army: Army, type: PieceType): HTMLCanvasElement {
 }
 
 export const gallery: Screen = (root, go) => {
-  const state = { army: 'hero' as Army, attacker: 'n' as PieceType, victim: 'p' as PieceType, quick: false, playing: false };
+  const state = { army: 'hero' as Army, attacker: 'n' as PieceType, victim: 'p' as PieceType, attack: 0, quick: false, playing: false };
   const canvas = el('canvas', { className: 'arena' });
   canvas.setAttribute('role', 'img');
   const ctx = canvas.getContext('2d')!;
@@ -31,6 +31,7 @@ export const gallery: Screen = (root, go) => {
   const sideRow = el('div', { className: 'row' });
   const attackerRow = el('div', { className: 'picks' });
   const victimRow = el('div', { className: 'picks' });
+  const attackRow = el('div', { className: 'row wrap' });
   const playButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Play the battle' });
   const speedButton = el('button', { className: 'btn', type: 'button' });
   const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
@@ -44,6 +45,7 @@ export const gallery: Screen = (root, go) => {
     el('div', { className: 'row' }, [playButton, speedButton]),
     sideRow,
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACKER' }), attackerRow]),
+    el('div', {}, [el('p', { className: 'label', textContent: 'ATTACK' }), attackRow]),
     el('div', {}, [el('p', { className: 'label', textContent: 'VICTIM' }), victimRow]),
   );
 
@@ -54,7 +56,7 @@ export const gallery: Screen = (root, go) => {
     scale = fitCanvas(canvas, scene.width, scene.height, Math.min(root.clientWidth - 38, 430));
   };
   const foe = (): Army => (state.army === 'hero' ? 'skel' : 'hero');
-  const describe = (): string => `${ARMY_NAMES[state.army]} ${PIECE_NAMES[state.attacker]} takes ${PIECE_NAMES[state.victim]}`;
+  const describe = (): string => `${ARMY_NAMES[state.army]} ${PIECE_NAMES[state.attacker]} takes ${PIECE_NAMES[state.victim]} with ${ATTACKS[state.army][state.attacker][state.attack]?.name ?? "an attack"}`;
   const normalSpeed = (): number => (state.quick ? 1.8 : 1);
 
   function standPieces(): [Ent, Ent] {
@@ -70,7 +72,7 @@ export const gallery: Screen = (root, go) => {
     void scene.run(async () => {
       const [attacker, victim] = standPieces();
       await scene.wait(350);
-      await duel(scene, attacker, victim);
+      await duel(scene, attacker, victim, undefined, state.attack);
       state.playing = false;
       scene.speed = normalSpeed();
     });
@@ -87,7 +89,7 @@ export const gallery: Screen = (root, go) => {
       ...(['hero', 'skel'] as Army[]).map((army) => {
         const b = el('button', { className: 'btn', type: 'button', textContent: army === 'hero' ? 'Heroes attack' : 'Skeletons attack' });
         b.setAttribute('aria-pressed', String(state.army === army));
-        b.onclick = () => choose({ army });
+        b.onclick = () => choose({ army, attack: 0 });
         return b;
       }),
     );
@@ -96,9 +98,17 @@ export const gallery: Screen = (root, go) => {
         const b = el('button', { className: 'pick', type: 'button' }, [spriteIcon(army, type)]);
         b.setAttribute('aria-label', `${ARMY_NAMES[army]} ${PIECE_NAMES[type]}`);
         b.setAttribute('aria-pressed', String(type === selected));
-        b.onclick = () => choose({ [key]: type });
+        b.onclick = () => choose(key === 'attacker' ? { attacker: type, attack: 0 } : { victim: type });
         return b;
       });
+    attackRow.replaceChildren(
+      ...ATTACKS[state.army][state.attacker].map((attack, i) => {
+        const b = el('button', { className: 'btn', type: 'button', textContent: attack.name });
+        b.setAttribute('aria-pressed', String(i === state.attack));
+        b.onclick = () => choose({ attack: i });
+        return b;
+      }),
+    );
     attackerRow.replaceChildren(...picker(PIECE_TYPES, state.army, state.attacker, 'attacker'));
     // A king is never captured in chess, so it is never a victim.
     victimRow.replaceChildren(...picker(PIECE_TYPES.filter((t) => t !== 'k'), foe(), state.victim, 'victim'));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { squareOrigin } from './board';
-import { ATTACK, DEFEAT, duel } from './duel';
+import { ATTACKS, DEFEAT, duel } from './duel';
 import { Scene } from './scene';
 import { ARMIES, PIECE_TYPES, type Army, type PieceType } from './sprites';
 
@@ -27,8 +27,20 @@ async function playToEnd(sc: Scene, script: Promise<void>): Promise<number> {
 }
 
 describe('duels', () => {
-  it('has an attack for every piece type and a defeat for every army', () => {
-    expect(Object.keys(ATTACK).sort()).toEqual([...PIECE_TYPES].sort());
+  it('has at least four named attacks for every piece type and a defeat for every army', () => {
+    const all: string[] = [];
+    for (const army of ARMIES) {
+      expect(Object.keys(ATTACKS[army]).sort()).toEqual([...PIECE_TYPES].sort());
+      for (const type of PIECE_TYPES) {
+        expect(ATTACKS[army][type].length).toBeGreaterThanOrEqual(4);
+        all.push(...ATTACKS[army][type].map((a) => a.name));
+      }
+    }
+    // No attack is shared between pieces or between the two armies.
+    expect(new Set(all).size).toBe(all.length);
+    expect(new Set(Object.values(ATTACKS.hero).flat().map((a) => a.run)).size).toBe(all.length / 2);
+    const shared = Object.values(ATTACKS.skel).flat().filter((s) => Object.values(ATTACKS.hero).flat().some((h) => h.run === s.run));
+    expect(shared).toEqual([]);
     expect(Object.keys(DEFEAT).sort()).toEqual([...ARMIES].sort());
   });
 
@@ -55,13 +67,14 @@ describe('duels', () => {
     for (const a of PIECE_TYPES) {
       for (const v of victims) {
         it(`${army} ${a} takes ${foe} ${v} and finishes exactly on the captured square`, async () => {
-          for (const [, c0, r0, c1, r1] of directions) {
+          for (const [, c0, r0, c1, r1] of directions)
+           for (let pick = 0; pick < ATTACKS[army][a as PieceType].length; pick++) {
             const sc = new Scene(88, 66);
             const from = squareOrigin(c0, r0);
             const to = squareOrigin(c1, r1);
             const attacker = sc.add(army, a as PieceType, from.x, from.y);
             const victim = sc.add(foe, v, to.x, to.y);
-            const frames = await playToEnd(sc, duel(sc, attacker, victim));
+            const frames = await playToEnd(sc, duel(sc, attacker, victim, undefined, pick));
             expect(frames).toBeGreaterThan(120);
             expect(attacker.x).toBe(to.x);
             expect(attacker.y).toBe(to.y);
@@ -69,6 +82,7 @@ describe('duels', () => {
             expect(attacker.rot).toBe(0);
             expect(attacker.sx).toBe(1);
             expect(attacker.sy).toBe(1);
+            expect(attacker.alpha).toBe(1);
             expect(victim.alpha).toBe(0);
           }
         });
