@@ -2,7 +2,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { CODE_ALPHABET, CODE_LENGTH, cleanCode, type ClientMessage, type LobbyMessage, type Presence, type ServerMessage } from '../../src/online/protocol';
 import type { Color } from '../../src/game/chess';
 import { EMOTE_GAP_MS, emoteById } from '../../src/game/emotes';
-import { awaySince, claimWin, newRoom, playMove, resign, takeSeat, type RoomData } from './room';
+import { awaySince, claimWin, newRoom, playMove, ratedScore, resign, takeSeat, type RoomData } from './room';
+import { Ranks } from './ranks';
+
+export { Ranks };
 
 /**
  * The online service: passes moves between two phones.
@@ -13,12 +16,22 @@ import { awaySince, claimWin, newRoom, playMove, resign, takeSeat, type RoomData
 interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  RANKS: DurableObjectNamespace<Ranks>;
   ALLOWED_ORIGINS: string;
 }
 
 const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const PIECES = new Set(['q', 'r', 'b', 'n']);
 const SQUARE = /^[a-h][1-8]$/;
+
+const ranks = (env: Env): DurableObjectStub<Ranks> => env.RANKS.get(env.RANKS.idFromName('ranks'));
+
+/** Secrets are stored hashed, so a copy of the database cannot be used to play as someone else. */
+async function hashSecret(secret: unknown): Promise<string | null> {
+  if (typeof secret !== 'string' || secret.length < 16 || secret.length > 128) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 function randomCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
@@ -65,6 +78,18 @@ export class GameRoom extends DurableObject<Env> {
 
   override async fetch(): Promise<Response> {
     return socketResponse((server) => this.ctx.acceptWebSocket(server));
+  }
+
+  /** Counts a finished matched game towards both players' ratings, once, and tells them. */
+  private async rate(room: RoomData): Promise<void> {
+    const score = ratedScore(room);
+    const { w, b } = room.players ?? {};
+    if (score === null || !w || !b) return;
+    // Mark first, so a second message arriving meanwhile cannot count the game again.
+    room.rated = true;
+    await this.save(room);
+    const change = await ranks(this.env).report(w, b, score);
+    if (change) this.broadcast({ t: 'rated', change });
   }
 
   private colorOf(ws: WebSocket): Color | null {
@@ -129,6 +154,12 @@ export class GameRoom extends DurableObject<Env> {
       }
       ws.serializeAttachment({ color: seat.color });
       delete room.away[seat.color];
+      // In a matched game each seat is tied to the first checked profile that sits in it.
+      const claimed = message.player;
+      if (room.matched && claimed && typeof claimed.id === 'string' && !room.players?.[seat.color] && !room.result) {
+        const hash = await hashSecret(claimed.secret);
+        if (hash && (await ranks(this.env).verify(claimed.id, hash))) room.players = { ...room.players, [seat.color]: claimed.id };
+      }
       await this.save(room);
       this.send(ws, { t: 'state', color: seat.color, key: seat.key, pgn: room.pgn, present: this.present(), result: room.result, matched: room.matched });
       this.announcePresence(room);
@@ -152,11 +183,13 @@ export class GameRoom extends DurableObject<Env> {
       }
       await this.save(room, true);
       this.broadcast(played);
+      await this.rate(room);
     } else if (message.t === 'resign' || message.t === 'claim') {
       const result = message.t === 'resign' ? resign(room, color) : claimWin(room, color, Date.now());
       if (!result) return;
       await this.save(room);
       this.broadcast({ t: 'over', result });
+      await this.rate(room);
     } else if (message.t === 'emote') {
       // Only ids on the shared list are passed on, and not too often.
       const emote = emoteById(message.id);
@@ -228,10 +261,12 @@ export class Lobby extends DurableObject<Env> {
   }
 }
 
+const PROFILE_PATHS = new Set(['/players', '/board', '/groups', '/groups/join', '/groups/leave']);
+
 function cors(env: Env, request: Request): Record<string, string> | null {
   const origin = request.headers.get('Origin');
   if (!origin || !env.ALLOWED_ORIGINS.split(',').includes(origin)) return null;
-  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' };
 }
 
 export default {
@@ -246,6 +281,37 @@ export default {
     if (url.pathname === '/rooms' && request.method === 'POST') {
       const code = await createRoom(env, false);
       return code ? Response.json({ code }, { headers }) : new Response('Busy', { status: 503, headers });
+    }
+    if (request.method === 'POST' && PROFILE_PATHS.has(url.pathname)) {
+      let body: Record<string, unknown>;
+      try {
+        const text = await request.text();
+        if (text.length > 500) throw new Error('size');
+        body = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        return new Response('Bad request', { status: 400, headers });
+      }
+      const id = typeof body.id === 'string' ? body.id : '';
+      const store = ranks(env);
+      if (url.pathname === '/board') {
+        const scope = body.scope === 'country' || body.scope === 'group' ? body.scope : 'global';
+        const key = scope === 'group' ? (cleanCode(String(body.key ?? '')) ?? '') : scope === 'country' ? String(body.key ?? '').slice(0, 2).toUpperCase() : '';
+        return Response.json(await store.board(scope, key, id), { headers });
+      }
+      const hash = await hashSecret(body.secret);
+      if (!hash) return new Response('Bad request', { status: 400, headers });
+      const code = cleanCode(String(body.code ?? '')) ?? '';
+      // The country comes from the connection, never from what the phone says.
+      const country = typeof request.cf?.country === 'string' ? request.cf.country.slice(0, 2).toUpperCase() : '';
+      const profile =
+        url.pathname === '/players'
+          ? await store.register(id, hash, body.adj, body.animal, country)
+          : url.pathname === '/groups'
+            ? await store.createGroup(id, hash)
+            : url.pathname === '/groups/join'
+              ? await store.joinGroup(id, hash, code)
+              : await store.leaveGroup(id, hash, code);
+      return profile ? Response.json(profile, { headers }) : new Response('Refused', { status: 403, headers });
     }
     const isSocket = request.headers.get('Upgrade') === 'websocket';
     const room = /^\/rooms\/([A-Za-z]+)\/ws$/.exec(url.pathname);

@@ -1,4 +1,5 @@
 import { createRoom, findMatch, ONLINE_URL } from '../online/connection';
+import { register } from '../online/profile';
 import { cleanCode, CODE_LENGTH } from '../online/protocol';
 import { el, type Screen } from './dom';
 
@@ -46,6 +47,8 @@ export const onlineMenu: Screen = (root, go) => {
     }
     match.textContent = 'Stop looking';
     status.textContent = 'Looking for another player. Keep this screen open.';
+    // Matched games are rated, so make sure the service knows this phone's profile. The match goes ahead either way.
+    void register().catch(() => {});
     stopWaiting = findMatch(
       (code) => go(`room:${code}`),
       () => {
@@ -66,7 +69,7 @@ export const onlineMenu: Screen = (root, go) => {
             el('div', { className: 'row' }, [input, join]),
             el('p', { className: 'hint', textContent: 'Or type the code a friend gave you.' }),
             match,
-            el('p', { className: 'hint', textContent: 'Play whoever else is looking. No names, no chat.' }),
+            el('p', { className: 'hint', textContent: 'Play whoever else is looking. These games count towards your rating. No chat.' }),
           ]),
           status,
         ]

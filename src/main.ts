@@ -9,6 +9,7 @@ import { gallery } from './ui/gallery';
 import { gameScreen } from './ui/gameScreen';
 import { home } from './ui/home';
 import { onlineMenu } from './ui/onlineMenu';
+import { ranks } from './ui/ranks';
 import { cleanCode } from './online/protocol';
 
 import { wear } from './engine/sprites';
@@ -28,6 +29,8 @@ function go(route: Route): void {
       ? home
       : route === 'gallery'
         ? gallery
+        : route === 'ranks'
+          ? ranks
         : route === 'online'
           ? onlineMenu
           : route === 'computer'

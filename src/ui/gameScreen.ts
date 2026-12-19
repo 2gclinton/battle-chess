@@ -108,6 +108,7 @@ export function gameScreen(mode: GameMode): Screen {
     let endPaid = !!game.outcome();
     let gained = 0;
     let trayOpen = false;
+    let rated: { before: number; after: number } | null = null;
     let lastEmote = 0;
     let armedEmote = '';
     const bubbles: Partial<Record<Color, { node: HTMLElement; timer: number }>> = {};
@@ -223,7 +224,7 @@ export function gameScreen(mode: GameMode): Screen {
             : pendingPromotion
               ? 'Choose a piece for your pawn.'
               : done
-                ? outcomeText(done, me)
+                ? outcomeText(done, me) + (rated ? ` Rating ${rated.before} to ${rated.after}.` : '')
                 : !connected
                   ? 'Reconnecting…'
                   : waitingToStart
@@ -232,7 +233,7 @@ export function gameScreen(mode: GameMode): Screen {
                       ? 'Your opponent is away. The game is kept for a day.'
                       : game.inCheck()
                         ? 'Check!'
-                        : `You are the ${SIDE[me]}.`;
+                        : `You are the ${SIDE[me]}.${matched ? ' This game is rated.' : ''}`;
         newButton.textContent = done || fatal ? 'Back to home' : restartArmed ? 'Tap again to resign' : 'Resign';
         newButton.disabled = !me && !fatal;
       } else {
@@ -654,6 +655,8 @@ export function gameScreen(mode: GameMode): Screen {
         const e = emoteById(message.id);
         if (e && message.from !== me) say(message.from, e);
         return;
+      } else if (message.t === 'rated') {
+        rated = me ? message.change[me] : null;
       } else if (message.code !== 'bad-message') {
         fatal = message.code === 'full' ? 'This game already has two players.' : 'This game has ended, or the code is not right.';
         if (online) clearOnline(online.code);
