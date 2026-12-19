@@ -2,10 +2,11 @@ import { drawSquares, squareOrigin } from '../engine/board';
 import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
 import { PIECE_TYPES, sprite, type Army, type PieceType } from '../engine/sprites';
+import { attackId, attackPrice, buy, loadWallet, ownsAttack, saveWallet } from '../game/wallet';
 import { el, fitCanvas, type Screen } from './dom';
 import { startLoop } from './loop';
 
-/** Battle gallery: watch any piece of either army capture any other. */
+/** Attacks and shop: watch any attack of either army, and unlock the ones not yet owned with coins. */
 
 export const PIECE_NAMES: Record<PieceType, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const ARMY_NAMES: Record<Army, string> = { hero: 'Hero', skel: 'Skeleton' };
@@ -32,6 +33,9 @@ export const gallery: Screen = (root, go) => {
   const attackerRow = el('div', { className: 'picks' });
   const victimRow = el('div', { className: 'picks' });
   const attackRow = el('div', { className: 'row wrap' });
+  let wallet = loadWallet();
+  const purse = el('p', { className: 'purse' });
+  const shopLine = el('div', { className: 'row' });
   const playButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Play the battle' });
   const speedButton = el('button', { className: 'btn', type: 'button' });
   const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
@@ -39,13 +43,14 @@ export const gallery: Screen = (root, go) => {
   back.onclick = () => go('home');
 
   root.replaceChildren(
-    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'BATTLE GALLERY' })]),
+    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'ATTACKS' }), purse]),
     canvas,
     caption,
     el('div', { className: 'row' }, [playButton, speedButton]),
     sideRow,
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACKER' }), attackerRow]),
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACK' }), attackRow]),
+    shopLine,
     el('div', {}, [el('p', { className: 'label', textContent: 'VICTIM' }), victimRow]),
   );
 
@@ -103,12 +108,32 @@ export const gallery: Screen = (root, go) => {
       });
     attackRow.replaceChildren(
       ...ATTACKS[state.army][state.attacker].map((attack, i) => {
-        const b = el('button', { className: 'btn', type: 'button', textContent: attack.name });
+        const owned = ownsAttack(wallet, state.army, state.attacker, i);
+        const b = el('button', { className: owned ? 'btn' : 'btn locked', type: 'button' }, [attack.name, ...(owned ? [] : [el('small', { textContent: `${attackPrice(i)} coins` })])]);
+        b.setAttribute('aria-label', owned ? attack.name : `${attack.name}, locked, ${attackPrice(i)} coins`);
         b.setAttribute('aria-pressed', String(i === state.attack));
         b.onclick = () => choose({ attack: i });
         return b;
       }),
     );
+    purse.textContent = `${wallet.coins} coins`;
+    const price = attackPrice(state.attack);
+    const name = ATTACKS[state.army][state.attacker][state.attack]?.name ?? '';
+    if (ownsAttack(wallet, state.army, state.attacker, state.attack)) {
+      shopLine.replaceChildren(el('p', { className: 'hint', textContent: `${name} is unlocked. This piece uses it in your games.` }));
+    } else {
+      const short = price - wallet.coins;
+      const b = el('button', { className: 'btn primary', type: 'button', textContent: short > 0 ? `${short} more coins needed` : `Unlock ${name} for ${price} coins` });
+      b.disabled = short > 0;
+      b.onclick = () => {
+        const paid = buy(loadWallet(), attackId(state.army, state.attacker, state.attack), price);
+        if (!paid) return;
+        wallet = paid;
+        saveWallet(wallet);
+        renderControls();
+      };
+      shopLine.replaceChildren(b);
+    }
     attackerRow.replaceChildren(...picker(PIECE_TYPES, state.army, state.attacker, 'attacker'));
     // A king is never captured in chess, so it is never a victim.
     victimRow.replaceChildren(...picker(PIECE_TYPES.filter((t) => t !== 'k'), foe(), state.victim, 'victim'));
