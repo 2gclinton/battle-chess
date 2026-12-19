@@ -11,7 +11,14 @@ import { home } from './ui/home';
 import { onlineMenu } from './ui/onlineMenu';
 import { cleanCode } from './online/protocol';
 
+import { wear } from './engine/sprites';
+import { loadSettings } from './game/save';
+
 const app = document.querySelector<HTMLElement>('#app')!;
+// Each army wears the skin last chosen on this device.
+const chosen = loadSettings().skins;
+wear('hero', chosen.hero);
+wear('skel', chosen.skel);
 let stop: () => void = () => {};
 
 function go(route: Route): void {

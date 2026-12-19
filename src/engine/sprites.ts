@@ -48,6 +48,39 @@ export type Look = 'classic' | 'character';
 
 export type Pixel = [x: number, y: number, colour: string];
 
+/**
+ * A skin recolours one army's characters by swapping palette colours. It never changes a
+ * shape, and it never touches the classic chess pieces, so the board reads the same.
+ */
+export interface Skin {
+  id: string;
+  army: Army;
+  name: string;
+  /** Coins to unlock. The first skin of each army is free. */
+  price: number;
+  swap: Record<string, string>;
+}
+
+export const SKINS: Skin[] = [
+  { id: 'hero-classic', army: 'hero', name: 'Royal blue', price: 0, swap: {} },
+  { id: 'hero-crimson', army: 'hero', name: 'Crimson guard', price: 150, swap: { b: '#dc4a3f', B: '#8f2a2a', r: '#3f74e0', R: '#27448c' } },
+  { id: 'hero-forest', army: 'hero', name: 'Forest rangers', price: 150, swap: { b: '#4fae56', B: '#2c6e34', p: '#2f9c95', P: '#1d5f5b', r: '#e08a2f', R: '#9a5a1c' } },
+  { id: 'hero-gold', army: 'hero', name: 'Golden order', price: 250, swap: { g: '#f6c945', G: '#b8862a', b: '#9a5bd8', B: '#5a2f8a' } },
+  { id: 'skel-classic', army: 'skel', name: 'Old bones', price: 0, swap: {} },
+  { id: 'skel-frost', army: 'skel', name: 'Frostbone', price: 150, swap: { e: '#d8efff', E: '#86a8c8', o: '#86dcff', P: '#27448c', p: '#3f74e0', v: '#3f9fd0', V: '#27608c' } },
+  { id: 'skel-ember', army: 'skel', name: 'Emberbone', price: 150, swap: { e: '#f3dcc0', E: '#c08a62', o: '#ff8a3a', P: '#8f2a2a', p: '#dc4a3f', v: '#dc6a2f', V: '#8f3a1a', G: '#5c3a20' } },
+  { id: 'skel-gold', army: 'skel', name: 'Gilded bones', price: 250, swap: { e: '#f6c945', E: '#b8862a', o: '#ffffff' } },
+];
+
+export const skinsFor = (army: Army): Skin[] => SKINS.filter((s) => s.army === army);
+const worn: Record<Army, Record<string, string>> = { hero: {}, skel: {} };
+
+/** Dresses an army in a skin. An id that is unknown, or belongs to the other army, puts the first skin back. */
+export function wear(army: Army, skinId: string | undefined): void {
+  worn[army] = SKINS.find((s) => s.id === skinId && s.army === army)?.swap ?? {};
+  cache.clear();
+}
+
 /** The coloured pixels of a sprite. Pure data, so it also runs outside a browser. */
 export function pixels(army: Army, type: PieceType, look: Look = 'character'): Pixel[] {
   const rows = look === 'classic' ? CLASSIC[type] : ART[army][type];
@@ -57,7 +90,7 @@ export function pixels(army: Army, type: PieceType, look: Look = 'character'): P
     for (let x = 0; x < SPRITE_SIZE; x++) {
       const key = rows[y]?.[x];
       if (!key || key === '.') continue;
-      const colour = palette[key];
+      const colour = (look === 'character' ? worn[army][key] : undefined) ?? palette[key];
       if (colour) out.push([x, y, colour]);
     }
   }
