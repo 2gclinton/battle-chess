@@ -1,0 +1,32 @@
+:root {
+  --bg: #151729;
+  --panel: #20233d;
+  --button: #2b2f52;
+  --line: #4a4f82;
+  --ink: #f6f3e8;
+  --muted: #b9bcd6;
+  --gold: #f6c945;
+  --gold-shade: #b8862a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font-family: 'Pixelify Sans', system-ui, sans-serif; font-size: 17px; -webkit-tap-highlight-color: transparent; }
+#app { max-width: 430px; min-height: 100dvh; margin: 0 auto; padding: 20px 19px 24px; display: flex; flex-direction: column; gap: 14px; }
+.kicker { margin: 0; text-align: center; font-size: 14px; letter-spacing: 2px; color: var(--muted); }
+h1 { margin: 0; text-align: center; font-family: 'Press Start 2P', monospace; font-size: 22px; line-height: 1.6; color: var(--gold); text-shadow: 3px 3px 0 #8f2a2a; }
+.arena { align-self: center; display: block; border-radius: 4px; image-rendering: pixelated; touch-action: manipulation; }
+.caption { margin: 0; text-align: center; font-size: 18px; min-height: 1.3em; }
+.row { display: flex; gap: 8px; }
+.label { font-size: 15px; letter-spacing: 1px; color: var(--muted); margin: 0 0 6px; }
+button { font: inherit; color: var(--ink); cursor: pointer; }
+.btn { flex: 1 1 0; min-height: 48px; border-radius: 6px; border: 2px solid var(--line); background: var(--button); font-weight: 600; }
+.btn[aria-pressed='true'] { background: var(--gold); color: var(--bg); }
+.btn.primary { flex: 2 1 0; min-height: 56px; border: 0; background: var(--gold); color: var(--bg); font-size: 20px; box-shadow: 0 4px 0 var(--gold-shade); }
+.btn.primary:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--gold-shade); }
+.pick { width: 52px; height: 56px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; border: 3px solid var(--line); background: var(--button); }
+.pick[aria-pressed='true'] { background: var(--gold); border-color: #ffffff; }
+.pick canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.picks { display: flex; gap: 6px; flex-wrap: wrap; }
+.status { margin: auto 0 0; text-align: center; font-size: 15px; color: var(--muted); }
+:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
