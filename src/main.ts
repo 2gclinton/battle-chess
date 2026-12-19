@@ -7,13 +7,24 @@ import type { Route } from './ui/dom';
 import { gallery } from './ui/gallery';
 import { gameScreen } from './ui/gameScreen';
 import { home } from './ui/home';
+import { onlineMenu } from './ui/onlineMenu';
+import { cleanCode } from './online/protocol';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 let stop: () => void = () => {};
 
 function go(route: Route): void {
   stop();
-  const screen = route === 'home' ? home : route === 'gallery' ? gallery : gameScreen(route === 'continue');
+  const screen =
+    route === 'home'
+      ? home
+      : route === 'gallery'
+        ? gallery
+        : route === 'online'
+          ? onlineMenu
+          : route.startsWith('room:')
+            ? gameScreen({ kind: 'online', code: route.slice(5) })
+            : gameScreen({ kind: 'local', resume: route === 'continue' });
   stop = screen(app, go);
   window.scrollTo(0, 0);
 }
@@ -25,7 +36,10 @@ function setOfflineStatus(text: string): void {
   if (line) line.textContent = text;
 }
 
-go('home');
+// An invite link carries the game code. Open that game, and tidy the address so a reload does not rejoin by accident.
+const invited = cleanCode(new URLSearchParams(location.search).get('g') ?? '');
+if (invited) history.replaceState(null, '', location.pathname);
+go(invited ? `room:${invited}` : 'home');
 
 if ('serviceWorker' in navigator) {
   const ready = 'Saved on this device. Plays with no network.';

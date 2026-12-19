@@ -6,18 +6,22 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "server:dev": "wrangler dev --config server/wrangler.jsonc --port 8787",
+    "server:deploy": "wrangler deploy --config server/wrangler.jsonc"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@fontsource/pixelify-sans": "^5.3.1",
     "@fontsource/press-start-2p": "^5.3.1",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   },
   "dependencies": {
     "chess.js": "^1.4.0"

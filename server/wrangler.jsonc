@@ -1,0 +1,17 @@
+{
+  // The online service for the game: one room per game, one lobby for matching.
+  "name": "battle-chess-rooms",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
+  "vars": {
+    // Sites allowed to use the service: the live game and local development.
+    "ALLOWED_ORIGINS": "https://gclinton.com,http://localhost:5173,http://localhost:4173"
+  }
+}

@@ -1,6 +1,6 @@
 /** Pixel art for every piece, stored as text grids: 16 rows of 16 characters, one palette key per pixel. */
-export type Army = 'hero' | 'skel';
-export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+import type { Army, PieceType } from '../game/types';
+export type { Army, PieceType };
 export const PIECE_TYPES: PieceType[] = ['p', 'n', 'b', 'r', 'q', 'k'];
 export const ARMIES: Army[] = ['hero', 'skel'];
 export const SPRITE_SIZE = 16;

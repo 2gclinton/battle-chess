@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import type { Army, PieceType } from '../engine/sprites';
+import type { Army, PieceType } from './types';
 
 /** The rules of chess. Everything else asks this module what is legal and what just happened. */
 
