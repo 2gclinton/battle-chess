@@ -1,7 +1,8 @@
 import { drawSquares, squareOrigin } from '../engine/board';
 import { Scene } from '../engine/scene';
 import type { PieceType } from '../engine/sprites';
-import { loadGame } from '../game/save';
+import { loadGame, loadOnlineCode } from '../game/save';
+import { ONLINE_URL } from '../online/connection';
 import { el, fitCanvas, type Screen } from './dom';
 import { startLoop } from './loop';
 
@@ -26,6 +27,7 @@ export const home: Screen = (root, go) => {
     return b;
   };
   const hasSave = !!loadGame();
+  const onlineCode = ONLINE_URL ? loadOnlineCode() : null;
   const status = el('p', { className: 'status', id: 'offline-status', textContent: document.documentElement.dataset.offline ?? '' });
 
   root.replaceChildren(
@@ -35,7 +37,9 @@ export const home: Screen = (root, go) => {
     canvas,
     el('div', { className: 'stack' }, [
       ...(hasSave ? [button('Continue game', true, () => go('continue'))] : []),
-      button('New game: two players, one phone', !hasSave, () => go('new-game')),
+      ...(onlineCode ? [button('Rejoin online game', !hasSave, () => go(`room:${onlineCode}`))] : []),
+      button('New game: two players, one phone', !hasSave && !onlineCode, () => go('new-game')),
+      ...(ONLINE_URL ? [button('Play online', false, () => go('online'))] : []),
       button('Battle gallery', false, () => go('gallery')),
     ]),
     status,

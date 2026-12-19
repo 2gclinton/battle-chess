@@ -3,12 +3,17 @@ import { duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
 import type { PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
-import { clearGame, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
+import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
+import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
+import { CLAIM_AFTER_MS, type Presence, type Result, type ServerMessage } from '../online/protocol';
 import { el, fitCanvas, type Screen } from './dom';
 import { PIECE_NAMES, spriteIcon } from './gallery';
 import { startLoop } from './loop';
 
-/** The chess board: two players on one device, with a battle on every capture. */
+/** The chess board, with a battle on every capture. Two players share one device, or each plays on their own online. */
+
+export type GameMode = { kind: 'local'; resume: boolean } | { kind: 'online'; code: string };
+type RemoteMove = Extract<ServerMessage, { t: 'move' }>;
 
 const SIDE: Record<Color, string> = { w: 'Heroes', b: 'Skeletons' };
 const DRAWS = { stalemate: 'stalemate', repetition: 'repetition', 'fifty-move': 'the fifty-move rule', material: 'too few pieces to win' } as const;
@@ -16,17 +21,15 @@ const MODES: AnimationMode[] = ['full', 'quick', 'off'];
 const MODE_LABEL: Record<AnimationMode, string> = { full: 'Battles: full', quick: 'Battles: quick', off: 'Battles: off' };
 const BOARD = SQUARE * 8;
 
-function origin(square: string): { x: number; y: number } {
-  return squareOrigin(square.charCodeAt(0) - 97, 8 - Number(square[1]));
-}
+const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
-function cell(square: string): { x: number; y: number } {
-  return { x: (square.charCodeAt(0) - 97) * SQUARE, y: (8 - Number(square[1])) * SQUARE };
-}
-
-function outcomeText(o: Outcome): string {
+function outcomeText(o: Outcome | Result, me: Color | null): string {
   if (!o) return '';
-  return o.kind === 'checkmate' ? `Checkmate. The ${SIDE[o.winner]} win.` : `Draw by ${DRAWS[o.reason]}.`;
+  if (o.kind === 'draw') return `Draw by ${DRAWS[o.reason]}.`;
+  const verdict = me ? (o.winner === me ? ' You won.' : ' You lost.') : '';
+  if (o.kind === 'checkmate') return `Checkmate. The ${SIDE[o.winner]} win.${verdict}`;
+  if (o.kind === 'resigned') return `The ${SIDE[other(o.winner)]} resigned.${verdict}`;
+  return `The ${SIDE[other(o.winner)]} left the game.${verdict}`;
 }
 
 function movesText(history: string[]): string {
@@ -35,11 +38,42 @@ function movesText(history: string[]): string {
   return parts.slice(-3).join('   ');
 }
 
-export function gameScreen(resume: boolean): Screen {
+export function gameScreen(mode: GameMode): Screen {
   return (root, go) => {
-    const saved = resume ? loadGame() : null;
+    const online = mode.kind === 'online' ? mode : null;
+    const saved = mode.kind === 'local' && mode.resume ? loadGame() : null;
     let game = saved ? Game.fromSave(saved) : new Game();
-    if (!resume) clearGame();
+    if (mode.kind === 'local' && !mode.resume) clearGame();
+
+    // Online only. `me` is this device's side once the room has answered.
+    let me: Color | null = null;
+    let connected = false;
+    let present: Presence = { w: false, b: false };
+    let awaySince: number | null = null;
+    let matched = false;
+    let result: Result | null = null;
+    let fatal = '';
+    let sent = false;
+    let copied = false;
+    const queue: RemoteMove[] = [];
+    let conn: RoomConnection | null = null;
+
+    // The Skeletons' player sees the board from their own side.
+    const place = (square: string): { col: number; row: number } => {
+      const col = square.charCodeAt(0) - 97;
+      const row = 8 - Number(square[1]);
+      return me === 'b' ? { col: 7 - col, row: 7 - row } : { col, row };
+    };
+    const origin = (square: string): { x: number; y: number } => {
+      const p = place(square);
+      return squareOrigin(p.col, p.row);
+    };
+    const cell = (square: string): { x: number; y: number } => {
+      const p = place(square);
+      return { x: p.col * SQUARE, y: p.row * SQUARE };
+    };
+    const over = (): Outcome | Result => (online ? result : game.outcome());
+    const myTurn = (): boolean => !online || (me !== null && connected && !sent && game.turn() === me);
     const settings = loadSettings();
     const scene = new Scene(BOARD, BOARD);
     const ents = new Map<string, Ent>();
@@ -57,6 +91,10 @@ export function gameScreen(resume: boolean): Screen {
     const status = el('p', { className: 'caption' });
     status.setAttribute('aria-live', 'polite');
     const promoRow = el('div', { className: 'picks centre' });
+    const codeLine = el('p', { className: 'big', textContent: online?.code ?? '' });
+    const shareButton = el('button', { className: 'btn primary', type: 'button' });
+    const inviteBox = el('div', { className: 'invite' }, [codeLine, shareButton]);
+    const claimButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Claim the win' });
     const moves = el('p', { className: 'moves' });
     const undoButton = el('button', { className: 'btn', type: 'button', textContent: 'Undo' });
     const modeButton = el('button', { className: 'btn', type: 'button' });
@@ -65,7 +103,8 @@ export function gameScreen(resume: boolean): Screen {
     back.setAttribute('aria-label', 'Back to home');
     back.onclick = () => go('home');
 
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [newButton]));
+    if (online) undoButton.hidden = true;
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -91,7 +130,7 @@ export function gameScreen(resume: boolean): Screen {
         tint(lastMove.to, '#f6c945', 0.28);
       }
       if (busy) return;
-      if (game.inCheck()) {
+      if (game.inCheck() && !over()) {
         const k = game.kingSquare(game.turn());
         if (k) tint(k, '#e8362b', 0.5);
       }
@@ -111,15 +150,44 @@ export function gameScreen(resume: boolean): Screen {
     };
 
     function render(): void {
-      const over = game.outcome();
-      turn.textContent = over ? 'Game over' : `${SIDE[game.turn()]} to move`;
-      status.textContent = pendingPromotion ? 'Choose a piece for your pawn.' : over ? outcomeText(over) : game.inCheck() ? 'Check!' : '';
+      const done = over();
+      const rival = me ? other(me) : null;
+      const rivalAway = !!rival && !present[rival];
+      const waitingToStart = !!online && rivalAway && !matched && game.history().length === 0 && connected;
+      if (online) {
+        turn.textContent = fatal ? 'Cannot join' : !me ? 'Connecting…' : waitingToStart ? 'Waiting for friend' : done ? 'Game over' : game.turn() === me ? 'Your move' : "Opponent's move";
+        status.textContent = fatal
+          ? fatal
+          : !me
+            ? ''
+            : pendingPromotion
+              ? 'Choose a piece for your pawn.'
+              : done
+                ? outcomeText(done, me)
+                : !connected
+                  ? 'Reconnecting…'
+                  : waitingToStart
+                    ? 'Send the link or the code to a friend.'
+                    : rivalAway
+                      ? 'Your opponent is away. The game is kept for a day.'
+                      : game.inCheck()
+                        ? 'Check!'
+                        : `You are the ${SIDE[me]}.`;
+        newButton.textContent = done || fatal ? 'Back to home' : restartArmed ? 'Tap again to resign' : 'Resign';
+        newButton.disabled = !me && !fatal;
+      } else {
+        turn.textContent = done ? 'Game over' : `${SIDE[game.turn()]} to move`;
+        status.textContent = pendingPromotion ? 'Choose a piece for your pawn.' : done ? outcomeText(done, null) : game.inCheck() ? 'Check!' : '';
+        newButton.textContent = restartArmed ? 'Tap again to start over' : 'New game';
+      }
+      inviteBox.hidden = !waitingToStart;
+      shareButton.textContent = copied ? 'Link copied' : 'Send invite link';
+      claimButton.hidden = !(online && matched && !done && rivalAway && awaySince !== null && Date.now() - awaySince >= CLAIM_AFTER_MS);
       moves.textContent = movesText(game.history());
-      moves.hidden = !!pendingPromotion;
+      moves.hidden = !!pendingPromotion || waitingToStart;
       undoButton.disabled = busy || game.history().length === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
-      newButton.textContent = restartArmed ? 'Tap again to start over' : 'New game';
-      newButton.className = over ? 'btn primary' : 'btn';
+      newButton.className = done || fatal ? 'btn primary' : 'btn';
       canvas.setAttribute('aria-label', `Chess board seen from above. ${turn.textContent}. ${status.textContent}`);
       promoRow.replaceChildren(
         ...(pendingPromotion
@@ -186,25 +254,104 @@ export function gameScreen(resume: boolean): Screen {
       }
     }
 
-    function commit(from: string, to: string, promotion?: PieceType): void {
-      const result = game.move(from, to, promotion);
-      if (!result) return;
-      saveGame(game.toSave());
+    /** Animates a move the rules have accepted, then settles the board. */
+    function show(done: MoveResult, after?: () => void): void {
       selected = null;
       targets = [];
       pendingPromotion = null;
-      lastMove = { from: result.from, to: result.to };
+      lastMove = { from: done.from, to: done.to };
       busy = true;
       scene.speed = settings.animations === 'quick' ? 1.8 : 1;
       render();
       void scene.run(async () => {
-        await animate(result);
-        scene.camera = { x: BOARD / 2, y: BOARD / 2, zoom: 1 };
-        scene.speed = 1;
-        busy = false;
-        sync();
+        await animate(done);
+        settle();
+        after?.();
         render();
+        playQueued();
       });
+    }
+
+    function settle(): void {
+      scene.camera = { x: BOARD / 2, y: BOARD / 2, zoom: 1 };
+      scene.speed = 1;
+      busy = false;
+      sync();
+    }
+
+    function commit(from: string, to: string, promotion?: PieceType): void {
+      if (online) {
+        // The room decides. The move is shown when it comes back accepted.
+        const message = { t: 'move', from, to } as const;
+        conn?.send(promotion ? { ...message, promotion } : message);
+        sent = true;
+        selected = null;
+        targets = [];
+        pendingPromotion = null;
+        render();
+        return;
+      }
+      const done = game.move(from, to, promotion);
+      if (!done) return;
+      saveGame(game.toSave());
+      show(done);
+    }
+
+    /** Shows the next move the room sent, one at a time so battles never overlap. */
+    function playQueued(): void {
+      if (busy) return;
+      const next = queue.shift();
+      if (!next) return;
+      const done = next.ply === game.history().length + 1 ? game.move(next.from, next.to, next.promotion) : null;
+      if (!done) {
+        queue.length = 0;
+        conn?.send({ t: 'sync' });
+        return;
+      }
+      show(done, () => {
+        if (next.result) finish(next.result);
+      });
+    }
+
+    function finish(r: Result): void {
+      result = r;
+      if (online) clearOnline(online.code);
+    }
+
+    function receive(message: ServerMessage): void {
+      if (message.t === 'state') {
+        me = message.color;
+        present = message.present;
+        matched = message.matched;
+        sent = false;
+        const truth = Game.fromSave(message.pgn);
+        if (truth.history().join(' ') !== game.history().join(' ') || ents.size === 0 || queue.length > 0) {
+          // Take the room's position as it stands, dropping any animation in flight.
+          queue.length = 0;
+          game = truth;
+          lastMove = null;
+          selected = null;
+          targets = [];
+          pendingPromotion = null;
+          void scene.run(async () => {});
+          settle();
+        }
+        result = null;
+        if (message.result) finish(message.result);
+      } else if (message.t === 'move') {
+        sent = false;
+        queue.push(message);
+        playQueued();
+      } else if (message.t === 'presence') {
+        present = message.present;
+        awaySince = message.awaySince;
+      } else if (message.t === 'over') {
+        finish(message.result);
+      } else if (message.code !== 'bad-message') {
+        fatal = message.code === 'full' ? 'This game already has two players.' : 'This game has ended, or the code is not right.';
+        if (online) clearOnline(online.code);
+      }
+      render();
     }
 
     function tap(square: string): void {
@@ -213,7 +360,7 @@ export function gameScreen(resume: boolean): Screen {
         scene.speed = 12;
         return;
       }
-      if (pendingPromotion || game.outcome()) return;
+      if (pendingPromotion || over() || !myTurn()) return;
       const target = targets.find((t) => t.to === square);
       if (selected && target) {
         if (target.promotion) {
@@ -237,9 +384,11 @@ export function gameScreen(resume: boolean): Screen {
 
     canvas.addEventListener('pointerdown', (ev) => {
       const b = canvas.getBoundingClientRect();
-      const file = Math.floor(((ev.clientX - b.left) / b.width) * 8);
-      const rank = 8 - Math.floor(((ev.clientY - b.top) / b.height) * 8);
-      if (file < 0 || file > 7 || rank < 1 || rank > 8) return;
+      const col = Math.floor(((ev.clientX - b.left) / b.width) * 8);
+      const row = Math.floor(((ev.clientY - b.top) / b.height) * 8);
+      if (col < 0 || col > 7 || row < 0 || row > 7) return;
+      const file = me === 'b' ? 7 - col : col;
+      const rank = me === 'b' ? row + 1 : 8 - row;
       tap(String.fromCharCode(97 + file) + rank);
     });
     undoButton.onclick = () => {
@@ -256,7 +405,39 @@ export function gameScreen(resume: boolean): Screen {
       saveSettings(settings);
       render();
     };
+    shareButton.onclick = async () => {
+      if (!online) return;
+      const url = inviteLink(online.code);
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Checkmate Brawl', text: 'Play me at chess. Every capture is a fight.', url });
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch {
+        /* The player closed the share sheet, or copying is blocked. The code is still on screen. */
+      }
+      render();
+    };
+    claimButton.onclick = () => conn?.send({ t: 'claim' });
     newButton.onclick = () => {
+      if (online) {
+        if (over() || fatal) {
+          go('home');
+        } else if (!restartArmed) {
+          restartArmed = window.setTimeout(() => {
+            restartArmed = 0;
+            render();
+          }, 3000);
+          render();
+        } else {
+          window.clearTimeout(restartArmed);
+          restartArmed = 0;
+          conn?.send({ t: 'resign' });
+        }
+        return;
+      }
       if (busy) return;
       // Mid-game, a second tap is needed so a stray touch cannot wipe the game.
       if (!game.outcome() && game.history().length > 0 && !restartArmed) {
@@ -287,8 +468,18 @@ export function gameScreen(resume: boolean): Screen {
     sync();
     render();
     const stop = startLoop(scene, ctx, () => scale);
+    // The claim button appears once the opponent has been away long enough, so look again now and then.
+    const tick = online ? window.setInterval(render, 5000) : 0;
+    if (online) {
+      conn = joinRoom(online.code, receive, (up) => {
+        connected = up;
+        render();
+      });
+    }
     return () => {
       stop();
+      conn?.close();
+      window.clearInterval(tick);
       window.clearTimeout(restartArmed);
       window.removeEventListener('resize', fit);
     };

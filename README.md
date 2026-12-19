@@ -6,7 +6,7 @@ This is an original game in the battle chess genre, with its own characters and 
 
 ## Status
 
-Milestone 1, playable chess: full rules on the pixel board for two players on one device, with a battle on every capture, undo, and a game that is saved on the device and can be continued. The computer opponent and Brawl mode come in later milestones.
+Milestone 1, playable chess: full rules on the pixel board for two players on one device, with a battle on every capture, undo, and a game that is saved on the device and can be continued. Two players can also play online, by invite link or by open matching, once the online service is deployed. The computer opponent and Brawl mode come in later milestones.
 
 ## Run it
 
@@ -27,6 +27,8 @@ Merges to `main` deploy to GitHub Pages. One-time setup: in the repository setti
 - `src/engine/duel.ts` holds one attack per piece type and one defeat per army. A duel always ends with the attacker standing exactly on the captured square, and a test checks that for every pairing.
 - `src/engine/board.ts` draws the squares.
 - `src/game` holds the chess rules (a thin layer over chess.js) and saving.
+- `src/online` holds the phone's side of online play and the message format it shares with the service.
+- `server` holds the online service, a Cloudflare Worker: one room per game that referees moves, and a lobby that pairs players. It stores no accounts, names or chat, and deletes a game a day after its last move.
 - `src/ui` holds the screens: home, game and battle gallery. `src/main.ts` switches between them.
 
 The chess move is decided before a duel plays, so a duel can be sped up or skipped without changing the game.
@@ -34,3 +36,12 @@ The chess move is decided before a duel plays, so a duel can be sped up or skipp
 ## License
 
 GPL-3.0-or-later. See `LICENSE`. The game will bundle the Stockfish chess engine, which carries the same license. Fonts are Press Start 2P and Pixelify Sans, both under the SIL Open Font License.
+
+## Online play
+
+The game itself is static files, so a small service passes moves between two phones.
+
+- Run it locally with `npm run server:dev`, then start the game with `VITE_ONLINE_URL=http://localhost:8787 npm run dev`.
+- Deploy it with `npm run server:deploy`, or let the "Deploy online service" workflow do it once the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are set.
+- Set the repository variable `ONLINE_URL` to the service's address. Until it is set, the site hides the online buttons and everything else works as before.
+- The service only answers the sites listed in `ALLOWED_ORIGINS` in `server/wrangler.jsonc`.

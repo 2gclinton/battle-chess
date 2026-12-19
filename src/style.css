@@ -42,3 +42,8 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .moves { margin: 0; min-height: 1.3em; font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-align: center; }
 .picks.centre { justify-content: center; }
 .board { cursor: pointer; }
+.hint { margin: -8px 0 6px; font-size: 15px; color: var(--muted); }
+.code { flex: 2 1 0; min-width: 0; min-height: 48px; padding: 0 12px; border-radius: 6px; border: 2px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 22px; letter-spacing: 4px; text-transform: uppercase; text-align: center; }
+.invite { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.invite .big { margin: 0; text-align: center; font-family: 'Press Start 2P', monospace; font-size: 20px; letter-spacing: 4px; color: var(--gold); }
+[hidden] { display: none !important; }
