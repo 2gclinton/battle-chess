@@ -52,3 +52,8 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .btn.side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 2px; font-size: 15px; }
 .btn.side canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .btn.card { min-height: 52px; border-color: #4aa8ff; font-size: 16px; padding: 0 4px; }
+.purse { margin: 0 0 0 auto; font-size: 15px; color: var(--gold); white-space: nowrap; }
+.btn.locked { border-style: dashed; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.btn.locked small { font-size: 13px; color: var(--gold); }
+.btn.locked[aria-pressed='true'] { color: var(--bg); }
+.btn.locked[aria-pressed='true'] small { color: var(--bg); }

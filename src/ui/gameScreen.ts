@@ -1,9 +1,10 @@
 import { drawSquares, SQUARE, squareOrigin } from '../engine/board';
-import { duel } from '../engine/duel';
+import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
 import { CLASSIC_COLOURS, type PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
+import { earn, gameReward, loadWallet, REWARDS, saveWallet, usableAttacks } from '../game/wallet';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
 import { afterMove, canPlay, CARDS, deal, options, playCard, rewind, type Brawl, type CardId } from '../game/brawl';
 import { browserEngine, levelById, type Engine } from '../ai/engine';
@@ -99,11 +100,17 @@ export function gameScreen(mode: GameMode): Screen {
     let pendingPromotion: { from: string; to: string } | null = null;
     let busy = false;
     let restartArmed = 0;
+    // Coins: a move pays once, even if it is undone and played again, and so does the end of a game.
+    let wallet = loadWallet();
+    let paidPly = played();
+    let endPaid = !!game.outcome();
+    let gained = 0;
 
     const canvas = el('canvas', { className: 'arena board' });
     canvas.setAttribute('role', 'img');
     const ctx = canvas.getContext('2d')!;
     const turn = el('p', { className: 'turn' });
+    const purse = el('p', { className: 'purse' });
     const status = el('p', { className: 'caption' });
     status.setAttribute('aria-live', 'polite');
     const promoRow = el('div', { className: 'picks centre' });
@@ -123,7 +130,7 @@ export function gameScreen(mode: GameMode): Screen {
 
     if (online || brawl) undoButton.hidden = true;
     cardRow.hidden = !brawl;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -258,6 +265,7 @@ export function gameScreen(mode: GameMode): Screen {
         );
         if (state.hands[game.turn()].length === 0) cardRow.replaceChildren(el('p', { className: 'hint', textContent: 'No cards left.' }));
       }
+      purse.textContent = gained ? `${wallet.coins} coins (+${gained})` : `${wallet.coins} coins`;
       moves.hidden = !!pendingPromotion || waitingToStart;
       undoButton.disabled = busy || played() === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
@@ -353,7 +361,8 @@ export function gameScreen(mode: GameMode): Screen {
       } else if (victim) {
         await zoom((mover.x + victim.x) / 2 + 8, (mover.y + victim.y) / 2 + 8, 2);
         await Promise.all([breakOut(mover), breakOut(victim)]);
-        await duel(scene, mover, victim, dest);
+        const mine = usableAttacks(wallet, mover.army, mover.type, ATTACKS[mover.army][mover.type].length);
+        await duel(scene, mover, victim, dest, mine[Math.floor(Math.random() * mine.length)]);
         await shellUp(mover);
         await zoom(BOARD / 2, BOARD / 2, 1);
       } else {
@@ -366,6 +375,13 @@ export function gameScreen(mode: GameMode): Screen {
       }
     }
 
+    function pay(coins: number): void {
+      // Another screen may have spent coins since this one opened, so read before adding.
+      wallet = earn(loadWallet(), coins);
+      saveWallet(wallet);
+      gained = coins;
+    }
+
     /** Animates a move the rules have accepted, then settles the board. */
     function show(done: MoveResult, after?: () => void): void {
       selected = null;
@@ -374,11 +390,21 @@ export function gameScreen(mode: GameMode): Screen {
       lastMove = { from: done.from, to: done.to };
       busy = true;
       scene.speed = settings.animations === 'quick' ? 1.8 : 1;
+      // The side that just moved is the one not on turn now. A player is paid for their own captures.
+      const fresh = played() > paidPly;
+      paidPly = Math.max(paidPly, played());
+      if (fresh && done.capturedSquare && (!me || game.turn() !== me)) pay(REWARDS.capture);
+      else gained = 0;
       render();
       void scene.run(async () => {
         await animate(done);
         settle();
         after?.();
+        const ended = over();
+        if (ended && !endPaid) {
+          endPaid = true;
+          pay(gameReward({ ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null }));
+        }
         render();
         playQueued();
         think();
