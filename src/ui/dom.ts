@@ -11,8 +11,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 /** A screen draws itself into the root and returns a function that stops it. */
 export type Screen = (root: HTMLElement, go: (to: Route) => void) => () => void;
-/** `room:CODE` opens the online game with that code. */
-export type Route = 'home' | 'new-game' | 'continue' | 'gallery' | 'online' | `room:${string}`;
+/** `room:CODE` opens the online game with that code. `bot:LEVEL:SIDE` starts a game against the computer. */
+export type Route = 'home' | 'new-game' | 'continue' | 'gallery' | 'online' | 'computer' | `room:${string}` | `bot:${string}:${'w' | 'b'}`;
 
 /** Sizes a canvas so each world pixel covers a whole number of device pixels and stays sharp. */
 export function fitCanvas(canvas: HTMLCanvasElement, worldW: number, worldH: number, roomCssPx: number): number {

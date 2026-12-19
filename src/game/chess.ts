@@ -125,6 +125,16 @@ export class Game {
     return null;
   }
 
+  /** Moves so far in engine notation, such as "g1f3", for the computer opponent. */
+  engineHistory(): string[] {
+    return this.chess.history({ verbose: true }).map((m) => m.lan);
+  }
+
+  /** Every legal move now, in engine notation. */
+  engineMoves(): string[] {
+    return this.chess.moves({ verbose: true }).map((m) => m.lan);
+  }
+
   /** Moves so far in standard notation, such as "Nf3". */
   history(): string[] {
     return this.chess.history();
