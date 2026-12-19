@@ -1,7 +1,8 @@
 import { drawSquares, squareOrigin } from '../engine/board';
 import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
-import { PIECE_TYPES, sprite, type Army, type PieceType } from '../engine/sprites';
+import { PIECE_TYPES, skinsFor, sprite, wear, type Army, type PieceType } from '../engine/sprites';
+import { loadSettings, saveSettings } from '../game/save';
 import { attackId, attackPrice, buy, loadWallet, ownsAttack, saveWallet } from '../game/wallet';
 import { el, fitCanvas, type Screen } from './dom';
 import { startLoop } from './loop';
@@ -34,6 +35,12 @@ export const gallery: Screen = (root, go) => {
   const victimRow = el('div', { className: 'picks' });
   const attackRow = el('div', { className: 'row wrap' });
   let wallet = loadWallet();
+  const settings = loadSettings();
+  // The skin being looked at for each army. It is only kept if it is owned.
+  const viewing = { ...settings.skins };
+  const skinRow = el('div', { className: 'row wrap' });
+  const skinLine = el('div', { className: 'row' });
+  const skinOwned = (id: string, price: number): boolean => price === 0 || wallet.owned.includes(`skin:${id}`);
   const purse = el('p', { className: 'purse' });
   const shopLine = el('div', { className: 'row' });
   const playButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Play the battle' });
@@ -48,6 +55,8 @@ export const gallery: Screen = (root, go) => {
     caption,
     el('div', { className: 'row' }, [playButton, speedButton]),
     sideRow,
+    el('div', {}, [el('p', { className: 'label', textContent: 'SKIN' }), skinRow]),
+    skinLine,
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACKER' }), attackerRow]),
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACK' }), attackRow]),
     shopLine,
@@ -117,6 +126,43 @@ export const gallery: Screen = (root, go) => {
       }),
     );
     purse.textContent = `${wallet.coins} coins`;
+    wear('hero', viewing.hero);
+    wear('skel', viewing.skel);
+    skinRow.replaceChildren(
+      ...skinsFor(state.army).map((skin) => {
+        const owned = skinOwned(skin.id, skin.price);
+        const b = el('button', { className: owned ? 'btn' : 'btn locked', type: 'button' }, [skin.name, ...(owned ? [] : [el('small', { textContent: `${skin.price} coins` })])]);
+        b.setAttribute('aria-pressed', String(viewing[state.army] === skin.id));
+        b.onclick = () => {
+          viewing[state.army] = skin.id;
+          if (owned) {
+            settings.skins[state.army] = skin.id;
+            saveSettings(settings);
+          }
+          renderControls();
+          play();
+        };
+        return b;
+      }),
+    );
+    const look = skinsFor(state.army).find((k) => k.id === viewing[state.army]);
+    if (look && !skinOwned(look.id, look.price)) {
+      const short = look.price - wallet.coins;
+      const b = el('button', { className: 'btn primary', type: 'button', textContent: short > 0 ? `${short} more coins needed` : `Unlock ${look.name} for ${look.price} coins` });
+      b.disabled = short > 0;
+      b.onclick = () => {
+        const paid = buy(loadWallet(), `skin:${look.id}`, look.price);
+        if (!paid) return;
+        wallet = paid;
+        saveWallet(wallet);
+        settings.skins[state.army] = look.id;
+        saveSettings(settings);
+        renderControls();
+      };
+      skinLine.replaceChildren(b);
+    } else {
+      skinLine.replaceChildren(el('p', { className: 'hint', textContent: look ? `Your ${state.army === 'hero' ? 'Heroes' : 'Skeletons'} wear ${look.name}.` : '' }));
+    }
     const price = attackPrice(state.attack);
     const name = ATTACKS[state.army][state.attacker][state.attack]?.name ?? '';
     if (ownsAttack(wallet, state.army, state.attacker, state.attack)) {
@@ -165,6 +211,9 @@ export const gallery: Screen = (root, go) => {
   const stop = startLoop(scene, ctx, () => scale);
   return () => {
     stop();
+    // A skin that was only being looked at comes off again.
+    wear('hero', settings.skins.hero);
+    wear('skel', settings.skins.skel);
     window.removeEventListener('resize', fit);
   };
 };

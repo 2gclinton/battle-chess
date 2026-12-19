@@ -7,6 +7,8 @@ export interface Settings {
   animations: AnimationMode;
   /** Classic chess shapes on the board, or the characters standing on team tiles. */
   pieces: 'classic' | 'characters';
+  /** The skin each army wears, by skin id. */
+  skins: { hero: string; skel: string };
 }
 
 const OLD_GAME_KEY = 'battle-chess.game.v1';
@@ -62,9 +64,10 @@ export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     const animations = raw.animations === 'quick' || raw.animations === 'off' ? raw.animations : 'full';
-    return { animations, pieces: raw.pieces === 'characters' ? 'characters' : 'classic' };
+    const skin = (id: unknown, fallback: string): string => (typeof id === 'string' ? id : fallback);
+    return { animations, pieces: raw.pieces === 'characters' ? 'characters' : 'classic', skins: { hero: skin(raw.skins?.hero, 'hero-classic'), skel: skin(raw.skins?.skel, 'skel-classic') } };
   } catch {
-    return { animations: 'full', pieces: 'classic' };
+    return { animations: 'full', pieces: 'classic', skins: { hero: 'hero-classic', skel: 'skel-classic' } };
   }
 }
 
