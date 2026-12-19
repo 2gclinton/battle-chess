@@ -1,47 +1,13 @@
 import { pixels, type Army, type PieceType } from './sprites';
+import { MORE_ATTACKS } from './attacks';
+import { SKELETON_ATTACKS } from './skeletonAttacks';
+import { dust, hit, slash, type Attack } from './fx';
 import { rnd, type Ent, type Scene } from './scene';
 
-/** Unit direction from attacker to victim, and the spot where the attacker stands to strike. */
-interface Stance {
-  ux: number;
-  uy: number;
-  sx: number;
-  sy: number;
-}
-
-type Attack = (sc: Scene, a: Ent, v: Ent, s: Stance) => Promise<void>;
 type Defeat = (sc: Scene, v: Ent) => Promise<void>;
 
-function hit(sc: Scene, v: Ent, ux: number, uy: number, power: number): Promise<void> {
-  v.flash = 110;
-  sc.shake = Math.max(sc.shake, power);
-  sc.hitStop(power > 4 ? 110 : 40);
-  sc.burst(v.x + 8, v.y + 8, 6 + power * 2, ['#ffffff', '#f6c945', '#ffb347'], 50 + power * 8, 0.35);
-  const x0 = v.x;
-  const y0 = v.y;
-  return sc.tween(160, (p) => {
-    const k = Math.sin(p * Math.PI) * (1.5 + power * 0.4);
-    v.x = x0 + ux * k;
-    v.y = y0 + uy * k;
-  });
-}
-
-function slash(sc: Scene, x: number, y: number, radius: number, angle: number): void {
-  sc.effect(150, (c, p) => {
-    c.fillStyle = p < 0.5 ? '#ffffff' : '#f6c945';
-    for (let i = 0; i < 9; i++) {
-      const a = angle - 1.1 + i * 0.27 * (0.4 + p);
-      c.fillRect(Math.round(x + Math.cos(a) * radius), Math.round(y + Math.sin(a) * radius), 2, 2);
-    }
-  });
-}
-
-function dust(sc: Scene, x: number, y: number, count: number): void {
-  sc.burst(x, y, count, ['#efe6c8', '#c9bd94'], 26, 0.4);
-}
-
-/** One signature attack per piece type. Each ends with the victim struck and still standing. */
-export const ATTACK: Record<PieceType, Attack> = {
+/** The first attack each piece type learned. Each ends with the victim struck and still standing. */
+const FIRST: Record<PieceType, Attack> = {
   // Pawn: two quick jabs.
   p: async (sc, a, v, { ux, uy, sx, sy }) => {
     for (let i = 0; i < 2; i++) {
@@ -205,6 +171,27 @@ export const ATTACK: Record<PieceType, Attack> = {
   },
 };
 
+export interface NamedAttack {
+  name: string;
+  run: Attack;
+}
+
+/**
+ * Every attack, by army and piece type. The two armies share none of them.
+ * A battle picks one, so the same capture rarely looks the same twice.
+ */
+export const ATTACKS: Record<Army, Record<PieceType, NamedAttack[]>> = {
+  hero: {
+    p: [{ name: 'Double jab', run: FIRST.p }, ...MORE_ATTACKS.p],
+    n: [{ name: 'Full charge', run: FIRST.n }, ...MORE_ATTACKS.n],
+    b: [{ name: 'Light bolt', run: FIRST.b }, ...MORE_ATTACKS.b],
+    r: [{ name: 'Tower slam', run: FIRST.r }, ...MORE_ATTACKS.r],
+    q: [{ name: 'Triple lightning', run: FIRST.q }, ...MORE_ATTACKS.q],
+    k: [{ name: 'Royal swing', run: FIRST.k }, ...MORE_ATTACKS.k],
+  },
+  skel: SKELETON_ATTACKS,
+};
+
 /** How each army leaves the board. Slapstick, never gory. */
 export const DEFEAT: Record<Army, Defeat> = {
   // Skeletons fall apart into a pile of their own pixels.
@@ -235,10 +222,11 @@ export const DEFEAT: Record<Army, Defeat> = {
  * Plays a capture: the attacker walks up, attacks, the victim is defeated, and the
  * attacker finishes standing exactly on its destination square. That is where the victim
  * stood, except for en passant, where the caller passes the square behind the pawn.
+ * `pick` chooses which of the attacker's attacks to use; left out, one is chosen at random.
  * The chess move is already decided before this runs, so the scene can be skipped
  * without changing the game.
  */
-export async function duel(sc: Scene, attacker: Ent, victim: Ent, finish?: { x: number; y: number }): Promise<void> {
+export async function duel(sc: Scene, attacker: Ent, victim: Ent, finish?: { x: number; y: number }, pick: number = Math.floor(Math.random() * 1000)): Promise<void> {
   const ax = attacker.x;
   const ay = attacker.y;
   const targetX = victim.x;
@@ -261,7 +249,9 @@ export async function duel(sc: Scene, attacker: Ent, victim: Ent, finish?: { x: 
   dust(sc, attacker.x + 8, attacker.y + 15, 4);
   await sc.wait(160);
 
-  await ATTACK[attacker.type](sc, attacker, victim, { ux, uy, sx, sy });
+  const moves = ATTACKS[attacker.army][attacker.type];
+  await moves[pick % moves.length]!.run(sc, attacker, victim, { ux, uy, sx, sy });
+  attacker.alpha = 1;
   await DEFEAT[victim.army](sc, victim);
   victim.alpha = 0;
 
