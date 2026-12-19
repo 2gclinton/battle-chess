@@ -8,7 +8,7 @@ import type { Color, MoveResult } from './chess';
  * No card captures, targets a king, or leaves your own king in check.
  */
 
-export type CardId = 'shield' | 'freeze' | 'swap' | 'rally' | 'sprint' | 'wind';
+export type CardId = 'shield' | 'freeze' | 'swap' | 'rally' | 'sprint' | 'wind' | 'fortify' | 'leap' | 'shove' | 'mirror' | 'recall' | 'knighting';
 
 export interface CardInfo {
   name: string;
@@ -24,6 +24,12 @@ export const CARDS: Record<CardId, CardInfo> = {
   rally: { name: 'Rally', about: 'A captured pawn returns to your second row.', prompts: ['Tap an empty square on your second row.'] },
   sprint: { name: 'Sprint', about: 'A pawn that has already moved runs two squares.', prompts: ['Tap the pawn to sprint.'] },
   wind: { name: 'Second wind', about: 'Take back your last move and try again.', prompts: [] },
+  fortify: { name: 'Fortify', about: 'One of your pawns steps one square backwards.', prompts: ['Tap the pawn to pull back.'] },
+  leap: { name: 'Leap', about: 'A rook, bishop or queen jumps like a knight to an empty square.', prompts: ['Tap the piece to leap.', 'Tap the empty square to land on.'] },
+  shove: { name: 'Shove', about: 'Push one enemy piece one square back towards its own side.', prompts: ['Tap the enemy piece to shove.'] },
+  mirror: { name: 'Mirror', about: 'One of your pieces jumps to the same square on the other side of the board.', prompts: ['Tap the piece to mirror.'] },
+  recall: { name: 'Recall', about: 'One of your pieces returns to an empty square on your first row.', prompts: ['Tap the piece to call back.', 'Tap an empty square on your first row.'] },
+  knighting: { name: 'Knighting', about: 'One of your pawns becomes a knight.', prompts: ['Tap the pawn to knight.'] },
 };
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
@@ -55,9 +61,11 @@ export function allowed(move: Pick<Move, 'from' | 'to' | 'flags'>, limits: Limit
   return taken !== limits.shielded;
 }
 
-export function deal(random: () => number = Math.random): Brawl {
+/** Deals three different powers to each side from the ones available. Fewer than three available means the whole library is used. */
+export function deal(random: () => number = Math.random, pool: readonly CardId[] = CARD_IDS): Brawl {
+  const usable = [...new Set(pool)].filter((id) => CARD_IDS.includes(id));
   const hand = (): CardId[] => {
-    const deck = [...CARD_IDS];
+    const deck = usable.length >= 3 ? [...usable] : [...CARD_IDS];
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [deck[i], deck[j]] = [deck[j]!, deck[i]!];
@@ -119,7 +127,7 @@ export function playCard(state: Brawl, card: CardId, picks: string[]): Brawl | n
     board.put({ type: 'p', color: me }, first as Square);
     lostPawns = { ...lostPawns, [me]: lostPawns[me] - 1 };
     resetClock = true;
-  } else {
+  } else if (card === 'sprint') {
     const pawn = mine(first);
     const rank = Number(first[1]);
     const step = me === 'w' ? 1 : -1;
@@ -130,6 +138,51 @@ export function playCard(state: Brawl, card: CardId, picks: string[]): Brawl | n
     if (at(mid) || at(end)) return null;
     board.remove(first as Square);
     board.put(pawn, end as Square);
+    resetClock = true;
+  } else if (card === 'fortify') {
+    const pawn = mine(first);
+    const back = Number(first[1]) - (me === 'w' ? 1 : -1);
+    const to = first[0]! + back;
+    // A pawn never stands on its own first row.
+    if (!pawn || pawn.type !== 'p' || back < 2 || back > 7 || at(to)) return null;
+    board.remove(first as Square);
+    board.put(pawn, to as Square);
+    resetClock = true;
+  } else if (card === 'leap') {
+    const piece = mine(first);
+    const df = second ? Math.abs(second.charCodeAt(0) - first.charCodeAt(0)) : 0;
+    const dr = second ? Math.abs(Number(second[1]) - Number(first[1])) : 0;
+    if (!piece || !second || !'rbq'.includes(piece.type) || !((df === 1 && dr === 2) || (df === 2 && dr === 1)) || at(second)) return null;
+    board.remove(first as Square);
+    board.put(piece, second as Square);
+  } else if (card === 'shove') {
+    const piece = at(first);
+    // Back means towards the row that side started on.
+    const to = first[0]! + (Number(first[1]) + (foe === 'w' ? -1 : 1));
+    const row = Number(to.slice(1));
+    if (!piece || piece.color !== foe || piece.type === 'k' || row < 1 || row > 8 || at(to)) return null;
+    if (piece.type === 'p' && (row === 1 || row === 8)) return null;
+    board.remove(first as Square);
+    board.put(piece, to as Square);
+    resetClock = piece.type === 'p';
+  } else if (card === 'mirror') {
+    const piece = mine(first);
+    const to = 'hgfedcba'['abcdefgh'.indexOf(first[0]!)]! + first[1]!;
+    if (!piece || at(to)) return null;
+    board.remove(first as Square);
+    board.put(piece, to as Square);
+    resetClock = piece.type === 'p';
+  } else if (card === 'recall') {
+    const piece = mine(first);
+    const homeRow = me === 'w' ? '1' : '8';
+    if (!piece || !second || piece.type === 'p' || second[1] !== homeRow || first[1] === homeRow || at(second)) return null;
+    board.remove(first as Square);
+    board.put(piece, second as Square);
+  } else {
+    const pawn = mine(first);
+    if (!pawn || pawn.type !== 'p') return null;
+    board.remove(first as Square);
+    board.put({ type: 'n', color: me }, first as Square);
     resetClock = true;
   }
 
@@ -176,8 +229,8 @@ export function options(state: Brawl, card: CardId, picks: string[]): string[] {
     chosen.length === need ? playCard(state, card, chosen) !== null : SQUARES.some((square) => !chosen.includes(square) && completes([...chosen, square]));
   const board = new Chess(state.fen);
   const me = board.turn();
-  // Swap needs two picks. Only own pieces can start one, which keeps the search small.
-  const worthTrying = (square: string): boolean => card !== 'swap' || board.get(square as Square)?.color === me;
+  // Two-pick powers all start from one of your own pieces, which keeps the search small.
+  const worthTrying = (square: string): boolean => need < 2 || board.get(square as Square)?.color === me;
   return SQUARES.filter((square) => !picks.includes(square) && worthTrying(square) && completes([...picks, square]));
 }
 

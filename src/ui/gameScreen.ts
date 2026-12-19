@@ -6,6 +6,7 @@ import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target }
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { EMOTE_GAP_MS, emoteById, emoteOwnedId, EMOTES, type Emote } from '../game/emotes';
 import { emoteFace } from './emoteFace';
+import { gameXp, levelFor, loadXp, newPowers, saveXp, unlockedPowers, XP } from '../game/progress';
 import { buy, earn, gameReward, loadWallet, REWARDS, saveWallet, usableAttacks } from '../game/wallet';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
 import { afterMove, canPlay, CARDS, deal, options, playCard, rewind, type Brawl, type CardId } from '../game/brawl';
@@ -56,7 +57,7 @@ export function gameScreen(mode: GameMode): Screen {
     let engine: Engine | null = null;
     let thinking = 0;
     // Brawl mode: the cards each side holds, and the state at the start of the last two turns for Second wind.
-    let brawl: Brawl | null = local ? (local.resume ? (saved?.brawl?.state ?? null) : local.brawl ? deal() : null) : null;
+    let brawl: Brawl | null = local ? (local.resume ? (saved?.brawl?.state ?? null) : local.brawl ? deal(Math.random, unlockedPowers(loadXp())) : null) : null;
     let turns: Brawl[] = saved?.brawl?.turns ?? [];
     let card: { id: CardId; picks: string[]; options: string[] } | null = null;
     const playable = new Map<string, boolean>();
@@ -108,6 +109,8 @@ export function gameScreen(mode: GameMode): Screen {
     let endPaid = !!game.outcome();
     let gained = 0;
     let trayOpen = false;
+    let xp = loadXp();
+    let levelNote = '';
     let rated: { before: number; after: number } | null = null;
     let lastEmote = 0;
     let armedEmote = '';
@@ -118,6 +121,8 @@ export function gameScreen(mode: GameMode): Screen {
     const ctx = canvas.getContext('2d')!;
     const turn = el('p', { className: 'turn' });
     const purse = el('p', { className: 'purse' });
+    const levelLine = el('p', { className: 'levelup' });
+    levelLine.setAttribute('aria-live', 'polite');
     const status = el('p', { className: 'caption' });
     status.setAttribute('aria-live', 'polite');
     const promoRow = el('div', { className: 'picks centre' });
@@ -140,7 +145,7 @@ export function gameScreen(mode: GameMode): Screen {
 
     if (online || brawl) undoButton.hidden = true;
     cardRow.hidden = !brawl;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), boardWrap, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [emoteButton]), tray, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), boardWrap, status, levelLine, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [emoteButton]), tray, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -290,7 +295,9 @@ export function gameScreen(mode: GameMode): Screen {
           }),
         );
       }
-      purse.textContent = gained ? `${wallet.coins} coins (+${gained})` : `${wallet.coins} coins`;
+      purse.textContent = `Lv ${levelFor(xp)} · ` + (gained ? `${wallet.coins} coins (+${gained})` : `${wallet.coins} coins`);
+      levelLine.textContent = levelNote;
+      levelLine.hidden = !levelNote;
       moves.hidden = !!pendingPromotion || waitingToStart;
       undoButton.disabled = busy || played() === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
@@ -453,6 +460,17 @@ export function gameScreen(mode: GameMode): Screen {
       if (bot && e) window.setTimeout(() => say(other(bot.side), e), 500);
     }
 
+    /** Adds experience. Reaching a level may add powers to the library, which is worth telling the player. */
+    function learn(points: number): void {
+      const before = loadXp();
+      xp = before + points;
+      saveXp(xp);
+      if (levelFor(xp) > levelFor(before)) {
+        const got = newPowers(before, xp).map((id) => CARDS[id].name);
+        levelNote = `Level ${levelFor(xp)}!` + (got.length ? ` New power in your library: ${got.join(', ')}.` : '');
+      }
+    }
+
     function pay(coins: number): void {
       // Another screen may have spent coins since this one opened, so read before adding.
       wallet = earn(loadWallet(), coins);
@@ -471,8 +489,11 @@ export function gameScreen(mode: GameMode): Screen {
       // The side that just moved is the one not on turn now. A player is paid for their own captures.
       const fresh = played() > paidPly;
       paidPly = Math.max(paidPly, played());
-      if (fresh && done.capturedSquare && (!me || game.turn() !== me)) pay(REWARDS.capture);
-      else gained = 0;
+      levelNote = '';
+      if (fresh && done.capturedSquare && (!me || game.turn() !== me)) {
+        pay(REWARDS.capture);
+        learn(XP.capture);
+      } else gained = 0;
       render();
       void scene.run(async () => {
         await animate(done);
@@ -483,7 +504,9 @@ export function gameScreen(mode: GameMode): Screen {
         if (ended && !endPaid) {
           endPaid = true;
           botSays('gg');
-          pay(gameReward({ ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null }));
+          const summary = { ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null };
+          pay(gameReward(summary));
+          learn(gameXp(summary));
         }
         render();
         playQueued();
@@ -598,6 +621,8 @@ export function gameScreen(mode: GameMode): Screen {
         return;
       }
       turns = [...turns, brawl].slice(-2);
+      levelNote = '';
+      learn(XP.powerPlayed);
       afterCard(next, picks);
     }
 
@@ -780,7 +805,7 @@ export function gameScreen(mode: GameMode): Screen {
       window.clearTimeout(restartArmed);
       restartArmed = 0;
       thinking++;
-      brawl = brawl ? deal() : null;
+      brawl = brawl ? deal(Math.random, unlockedPowers(loadXp())) : null;
       turns = [];
       card = null;
       game = brawl ? Game.fromFen(brawl.fen) : new Game();

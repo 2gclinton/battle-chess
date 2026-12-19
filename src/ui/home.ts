@@ -3,6 +3,7 @@ import { Scene } from '../engine/scene';
 import type { PieceType } from '../engine/sprites';
 import { loadGame, loadOnlineCode } from '../game/save';
 import { loadWallet } from '../game/wallet';
+import { levelFor, loadXp } from '../game/progress';
 import { ONLINE_URL } from '../online/connection';
 import { el, fitCanvas, type Screen } from './dom';
 import { startLoop } from './loop';
@@ -43,6 +44,7 @@ export const home: Screen = (root, go) => {
       button('Two players, one phone', false, () => go('new-game')),
       button('Brawl: two players with power cards', false, () => go('brawl')),
       ...(ONLINE_URL ? [button('Play online', false, () => go('online')), button('Ratings and leaderboards', false, () => go('ranks'))] : []),
+      button(`Powers library (level ${levelFor(loadXp())})`, false, () => go('powers')),
       button(`Attacks and shop (${loadWallet().coins} coins)`, false, () => go('gallery')),
     ]),
     status,
