@@ -4,7 +4,9 @@ import { Scene, type Ent } from '../engine/scene';
 import { CLASSIC_COLOURS, type PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
-import { earn, gameReward, loadWallet, REWARDS, saveWallet, usableAttacks } from '../game/wallet';
+import { EMOTE_GAP_MS, emoteById, emoteOwnedId, EMOTES, type Emote } from '../game/emotes';
+import { emoteFace } from './emoteFace';
+import { buy, earn, gameReward, loadWallet, REWARDS, saveWallet, usableAttacks } from '../game/wallet';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
 import { afterMove, canPlay, CARDS, deal, options, playCard, rewind, type Brawl, type CardId } from '../game/brawl';
 import { browserEngine, levelById, type Engine } from '../ai/engine';
@@ -105,6 +107,10 @@ export function gameScreen(mode: GameMode): Screen {
     let paidPly = played();
     let endPaid = !!game.outcome();
     let gained = 0;
+    let trayOpen = false;
+    let lastEmote = 0;
+    let armedEmote = '';
+    const bubbles: Partial<Record<Color, { node: HTMLElement; timer: number }>> = {};
 
     const canvas = el('canvas', { className: 'arena board' });
     canvas.setAttribute('role', 'img');
@@ -124,13 +130,16 @@ export function gameScreen(mode: GameMode): Screen {
     const modeButton = el('button', { className: 'btn', type: 'button' });
     const piecesButton = el('button', { className: 'btn', type: 'button' });
     const newButton = el('button', { className: 'btn', type: 'button' });
+    const emoteButton = el('button', { className: 'btn', type: 'button', textContent: 'Emotes' });
+    const tray = el('div', { className: 'row wrap tray' });
+    const boardWrap = el('div', { className: 'boardwrap' }, [canvas]);
     const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
     back.setAttribute('aria-label', 'Back to home');
     back.onclick = () => go('home');
 
     if (online || brawl) undoButton.hidden = true;
     cardRow.hidden = !brawl;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), boardWrap, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [emoteButton]), tray, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -265,6 +274,21 @@ export function gameScreen(mode: GameMode): Screen {
         );
         if (state.hands[game.turn()].length === 0) cardRow.replaceChildren(el('p', { className: 'hint', textContent: 'No cards left.' }));
       }
+      emoteButton.setAttribute('aria-expanded', String(trayOpen));
+      emoteButton.disabled = !!online && !me;
+      tray.hidden = !trayOpen;
+      if (trayOpen) {
+        const side = speaker();
+        tray.replaceChildren(
+          ...EMOTES.map((e) => {
+            const owned = e.price === 0 || wallet.owned.includes(emoteOwnedId(e.id));
+            const label = owned ? e.phrase : armedEmote === e.id ? (wallet.coins >= e.price ? `Tap again: ${e.price} coins` : `${e.price - wallet.coins} more coins needed`) : `${e.phrase} (${e.price})`;
+            const b = el('button', { className: owned ? 'btn emote' : 'btn emote locked', type: 'button' }, [emoteFace(ARMY_OF[side], e.mood), label]);
+            b.onclick = () => pickEmote(e, owned);
+            return b;
+          }),
+        );
+      }
       purse.textContent = gained ? `${wallet.coins} coins (+${gained})` : `${wallet.coins} coins`;
       moves.hidden = !!pendingPromotion || waitingToStart;
       undoButton.disabled = busy || played() === 0;
@@ -375,6 +399,59 @@ export function gameScreen(mode: GameMode): Screen {
       }
     }
 
+    /** Who an emote from this device speaks for: this player, or whoever is on turn when two share the device. */
+    const speaker = (): Color => me ?? game.turn();
+
+    /** Shows a speech bubble over a side's king for a moment. */
+    function say(color: Color, emote: Emote): void {
+      const old = bubbles[color];
+      if (old) {
+        window.clearTimeout(old.timer);
+        old.node.remove();
+      }
+      const king = game.kingSquare(color);
+      const at = king ? place(king) : { col: 4, row: color === 'w' ? 7 : 0 };
+      const below = at.row < 2;
+      const node = el('div', { className: below ? 'bubble below' : 'bubble' }, [emoteFace(ARMY_OF[color], emote.mood), emote.phrase]);
+      node.setAttribute('role', 'status');
+      node.style.left = `${Math.min(80, Math.max(20, ((at.col + 0.5) / 8) * 100))}%`;
+      node.style.top = `${((at.row + (below ? 1 : 0)) / 8) * 100}%`;
+      boardWrap.append(node);
+      bubbles[color] = { node, timer: window.setTimeout(() => node.remove(), 2600) };
+    }
+
+    function pickEmote(e: Emote, owned: boolean): void {
+      if (!owned) {
+        // The first tap shows the price, the second buys.
+        if (armedEmote === e.id) {
+          const paid = buy(loadWallet(), emoteOwnedId(e.id), e.price);
+          if (paid) {
+            wallet = paid;
+            saveWallet(wallet);
+            armedEmote = '';
+          }
+        } else {
+          armedEmote = e.id;
+        }
+        render();
+        return;
+      }
+      const now = Date.now();
+      if (now - lastEmote < EMOTE_GAP_MS) return;
+      lastEmote = now;
+      trayOpen = false;
+      armedEmote = '';
+      say(speaker(), e);
+      conn?.send({ t: 'emote', id: e.id });
+      render();
+    }
+
+    /** The computer reacts now and then, so a solo game feels less silent. */
+    function botSays(id: string): void {
+      const e = emoteById(id);
+      if (bot && e) window.setTimeout(() => say(other(bot.side), e), 500);
+    }
+
     function pay(coins: number): void {
       // Another screen may have spent coins since this one opened, so read before adding.
       wallet = earn(loadWallet(), coins);
@@ -401,8 +478,10 @@ export function gameScreen(mode: GameMode): Screen {
         settle();
         after?.();
         const ended = over();
+        if (bot && fresh && done.captured && 'qr'.includes(done.captured)) botSays(game.turn() === bot.side ? (done.captured === 'q' ? 'wow' : 'nice') : 'thanks');
         if (ended && !endPaid) {
           endPaid = true;
+          botSays('gg');
           pay(gameReward({ ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null }));
         }
         render();
@@ -571,6 +650,10 @@ export function gameScreen(mode: GameMode): Screen {
         awaySince = message.awaySince;
       } else if (message.t === 'over') {
         finish(message.result);
+      } else if (message.t === 'emote') {
+        const e = emoteById(message.id);
+        if (e && message.from !== me) say(message.from, e);
+        return;
       } else if (message.code !== 'bad-message') {
         fatal = message.code === 'full' ? 'This game already has two players.' : 'This game has ended, or the code is not right.';
         if (online) clearOnline(online.code);
@@ -631,6 +714,11 @@ export function gameScreen(mode: GameMode): Screen {
       sync();
       render();
       think();
+    };
+    emoteButton.onclick = () => {
+      trayOpen = !trayOpen;
+      armedEmote = '';
+      render();
     };
     piecesButton.onclick = () => {
       settings.pieces = settings.pieces === 'classic' ? 'characters' : 'classic';
@@ -727,6 +815,7 @@ export function gameScreen(mode: GameMode): Screen {
       thinking++;
       engine?.dispose();
       window.clearTimeout(restartArmed);
+      for (const b of Object.values(bubbles)) window.clearTimeout(b.timer);
       window.removeEventListener('resize', fit);
     };
   };
