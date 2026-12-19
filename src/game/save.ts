@@ -1,5 +1,7 @@
 /** Everything kept on the device. Storage can be missing or full, so every call is guarded. */
 
+import type { Brawl } from './brawl';
+
 export type AnimationMode = 'full' | 'quick' | 'off';
 export interface Settings {
   animations: AnimationMode;
@@ -14,6 +16,8 @@ const ONLINE_KEY = 'battle-chess.online.v1';
 export interface SavedGame {
   pgn: string;
   computer?: { level: string; side: 'w' | 'b' };
+  /** Brawl mode: the cards, the position, and the last two turn starts for Second wind. */
+  brawl?: { state: Brawl; turns: Brawl[] };
 }
 
 export function saveGame(game: SavedGame): void {
@@ -30,6 +34,8 @@ export function loadGame(): SavedGame | null {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<SavedGame>;
       if (typeof saved.pgn !== 'string') return null;
+      const b = saved.brawl;
+      if (b && typeof b.state?.fen === 'string' && Array.isArray(b.turns)) return { pgn: saved.pgn, brawl: b };
       const c = saved.computer;
       return c && typeof c.level === 'string' && (c.side === 'w' || c.side === 'b') ? { pgn: saved.pgn, computer: { level: c.level, side: c.side } } : { pgn: saved.pgn };
     }

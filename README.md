@@ -6,7 +6,7 @@ This is an original game in the battle chess genre, with its own characters and 
 
 ## Status
 
-Milestone 1, playable chess: full rules on the pixel board for two players on one device, with a battle on every capture, undo, and a game that is saved on the device and can be continued. Two players can also play online, by invite link or by open matching, once the online service is deployed. A computer opponent with four levels plays offline. Brawl mode comes in a later milestone.
+Milestone 1, playable chess: full rules on the pixel board for two players on one device, with a battle on every capture, undo, and a game that is saved on the device and can be continued. Two players can also play online, by invite link or by open matching, once the online service is deployed. A computer opponent with four levels plays offline. Brawl mode adds power cards for two players on one device: each side is dealt three one-use cards from Shield, Freeze, Swap, Rally, Sprint and Second wind. Playing a card takes the turn and always leaves a legal chess position. The rules are in `src/game/brawl.ts`.
 
 ## Run it
 

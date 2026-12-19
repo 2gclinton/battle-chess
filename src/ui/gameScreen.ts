@@ -5,6 +5,7 @@ import type { PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
+import { afterMove, canPlay, CARDS, deal, options, playCard, rewind, type Brawl, type CardId } from '../game/brawl';
 import { browserEngine, levelById, type Engine } from '../ai/engine';
 import { CLAIM_AFTER_MS, type Presence, type Result, type ServerMessage } from '../online/protocol';
 import { el, fitCanvas, type Screen } from './dom';
@@ -13,7 +14,7 @@ import { startLoop } from './loop';
 
 /** The chess board, with a battle on every capture. Two players share one device, or each plays on their own online. */
 
-export type GameMode = { kind: 'local'; resume: boolean; computer?: { level: string; side: Color } } | { kind: 'online'; code: string };
+export type GameMode = { kind: 'local'; resume: boolean; computer?: { level: string; side: Color }; brawl?: boolean } | { kind: 'online'; code: string };
 type RemoteMove = Extract<ServerMessage, { t: 'move' }>;
 
 const SIDE: Record<Color, string> = { w: 'Heroes', b: 'Skeletons' };
@@ -51,7 +52,14 @@ export function gameScreen(mode: GameMode): Screen {
     const level = bot ? levelById(bot.level) : null;
     let engine: Engine | null = null;
     let thinking = 0;
-    const store = (): void => saveGame(bot ? { pgn: game.toSave(), computer: bot } : { pgn: game.toSave() });
+    // Brawl mode: the cards each side holds, and the state at the start of the last two turns for Second wind.
+    let brawl: Brawl | null = local ? (local.resume ? (saved?.brawl?.state ?? null) : local.brawl ? deal() : null) : null;
+    let turns: Brawl[] = saved?.brawl?.turns ?? [];
+    let card: { id: CardId; picks: string[]; options: string[] } | null = null;
+    const playable = new Map<string, boolean>();
+    if (brawl) game = Game.fromFen(brawl.fen, brawl.limits);
+    const store = (): void => saveGame(brawl ? { pgn: '', brawl: { state: brawl, turns } } : bot ? { pgn: game.toSave(), computer: bot } : { pgn: game.toSave() });
+    const played = (): number => (brawl ? brawl.log.length : game.history().length);
 
     // This device's side: fixed against the computer, known online once the room has answered, unset when sharing a phone.
     let me: Color | null = bot ? bot.side : null;
@@ -102,6 +110,7 @@ export function gameScreen(mode: GameMode): Screen {
     const codeLine = el('p', { className: 'big', textContent: online?.code ?? '' });
     const shareButton = el('button', { className: 'btn primary', type: 'button' });
     const inviteBox = el('div', { className: 'invite' }, [codeLine, shareButton]);
+    const cardRow = el('div', { className: 'row' });
     const claimButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Claim the win' });
     const moves = el('p', { className: 'moves' });
     const undoButton = el('button', { className: 'btn', type: 'button', textContent: 'Undo' });
@@ -111,8 +120,9 @@ export function gameScreen(mode: GameMode): Screen {
     back.setAttribute('aria-label', 'Back to home');
     back.onclick = () => go('home');
 
-    if (online) undoButton.hidden = true;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [newButton]));
+    if (online || brawl) undoButton.hidden = true;
+    cardRow.hidden = !brawl;
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -137,7 +147,17 @@ export function gameScreen(mode: GameMode): Screen {
         tint(lastMove.from, '#f6c945', 0.28);
         tint(lastMove.to, '#f6c945', 0.28);
       }
+      if (brawl?.limits.frozen) tint(brawl.limits.frozen, '#7fd4ff', 0.6);
+      if (brawl?.limits.shielded) {
+        const q = cell(brawl.limits.shielded);
+        c.fillStyle = '#f6c945';
+        for (const [dx, dy, w, h] of [[0, 0, SQUARE, 2], [0, SQUARE - 2, SQUARE, 2], [0, 0, 2, SQUARE], [SQUARE - 2, 0, 2, SQUARE]] as const) c.fillRect(q.x + dx, q.y + dy, w, h);
+      }
       if (busy) return;
+      if (card) {
+        for (const square of card.picks) tint(square, '#ffffff', 0.5);
+        for (const square of card.options) tint(square, '#4aa8ff', 0.45);
+      }
       if (game.inCheck() && !over()) {
         const k = game.kingSquare(game.turn());
         if (k) tint(k, '#e8362b', 0.5);
@@ -193,15 +213,37 @@ export function gameScreen(mode: GameMode): Screen {
               ? 'Check!'
               : bot && level
                 ? `You are the ${SIDE[bot.side]}. Level: ${level.name}.`
-                : '';
+                : card
+                  ? `${CARDS[card.id].about} ${CARDS[card.id].prompts[card.picks.length] ?? ''}`
+                  : brawl?.limits.frozen
+                    ? 'The piece in the ice cannot move this turn.'
+                    : brawl?.limits.shielded
+                      ? 'The shielded piece cannot be captured this turn.'
+                      : '';
         newButton.textContent = restartArmed ? 'Tap again to start over' : 'New game';
       }
       inviteBox.hidden = !waitingToStart;
       shareButton.textContent = copied ? 'Link copied' : 'Send invite link';
       claimButton.hidden = !(online && matched && !done && rivalAway && awaySince !== null && Date.now() - awaySince >= CLAIM_AFTER_MS);
-      moves.textContent = movesText(game.history());
+      moves.textContent = brawl ? brawl.log.slice(-5).join('  ') : movesText(game.history());
+      if (brawl) {
+        const state = brawl;
+        cardRow.replaceChildren(
+          ...state.hands[game.turn()].map((id) => {
+            const b = el('button', { className: 'btn card', type: 'button', textContent: CARDS[id].name });
+            const key = `${state.fen}|${id}|${turns.length}`;
+            if (!playable.has(key)) playable.set(key, canPlay(state, id, turns));
+            b.disabled = busy || !!done || !!pendingPromotion || !playable.get(key);
+            b.setAttribute('aria-pressed', String(card?.id === id));
+            b.setAttribute('aria-label', `${CARDS[id].name}. ${CARDS[id].about}`);
+            b.onclick = () => pickCard(id);
+            return b;
+          }),
+        );
+        if (state.hands[game.turn()].length === 0) cardRow.replaceChildren(el('p', { className: 'hint', textContent: 'No cards left.' }));
+      }
       moves.hidden = !!pendingPromotion || waitingToStart;
-      undoButton.disabled = busy || game.history().length === 0;
+      undoButton.disabled = busy || played() === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
       newButton.className = done || fatal ? 'btn primary' : 'btn';
       canvas.setAttribute('aria-label', `Chess board seen from above. ${turn.textContent}. ${status.textContent}`);
@@ -324,10 +366,79 @@ export function gameScreen(mode: GameMode): Screen {
         render();
         return;
       }
+      const before = brawl;
       const done = game.move(from, to, promotion);
       if (!done) return;
+      if (before) {
+        turns = [...turns, before].slice(-2);
+        brawl = afterMove(before, done, game.fen());
+      }
       store();
       show(done);
+    }
+
+    /** Puts the board where a card left it, with a puff on each square the card touched. */
+    function afterCard(next: Brawl, touched: string[]): void {
+      brawl = next;
+      game = Game.fromFen(next.fen, next.limits);
+      card = null;
+      selected = null;
+      targets = [];
+      lastMove = null;
+      store();
+      busy = true;
+      sync();
+      render();
+      void scene.run(async () => {
+        for (const square of touched) {
+          const o = origin(square);
+          scene.burst(o.x + 8, o.y + 8, 18, ['#4aa8ff', '#ffffff', '#f6c945'], 55, 0.5);
+        }
+        await scene.wait(settings.animations === 'off' ? 1 : 450);
+        settle();
+        render();
+      });
+    }
+
+    function pickCard(id: CardId): void {
+      if (!brawl || busy || over()) return;
+      if (card?.id === id) {
+        card = null;
+      } else if (id === 'wind') {
+        const back = rewind(brawl, turns);
+        if (!back) return;
+        turns = back.turns;
+        afterCard(back.state, []);
+        return;
+      } else {
+        selected = null;
+        targets = [];
+        card = { id, picks: [], options: options(brawl, id, []) };
+      }
+      render();
+    }
+
+    function tapForCard(square: string): void {
+      if (!brawl || !card) return;
+      if (!card.options.includes(square)) {
+        card = null;
+        render();
+        return;
+      }
+      const picks = [...card.picks, square];
+      if (picks.length < CARDS[card.id].prompts.length) {
+        card = { id: card.id, picks, options: options(brawl, card.id, picks) };
+        render();
+        return;
+      }
+      const next = playCard(brawl, card.id, picks);
+      if (!next) {
+        card = null;
+        render();
+        return;
+      }
+      turns = [...turns, brawl].slice(-2);
+      afterCard(next, picks);
     }
 
     /** Shows the next move the room sent, one at a time so battles never overlap. */
@@ -394,6 +505,10 @@ export function gameScreen(mode: GameMode): Screen {
         return;
       }
       if (pendingPromotion || over() || !myTurn()) return;
+      if (card) {
+        tapForCard(square);
+        return;
+      }
       const target = targets.find((t) => t.to === square);
       if (selected && target) {
         if (target.promotion) {
@@ -477,7 +592,7 @@ export function gameScreen(mode: GameMode): Screen {
       }
       if (busy) return;
       // Mid-game, a second tap is needed so a stray touch cannot wipe the game.
-      if (!game.outcome() && game.history().length > 0 && !restartArmed) {
+      if (!game.outcome() && played() > 0 && !restartArmed) {
         restartArmed = window.setTimeout(() => {
           restartArmed = 0;
           render();
@@ -488,7 +603,10 @@ export function gameScreen(mode: GameMode): Screen {
       window.clearTimeout(restartArmed);
       restartArmed = 0;
       thinking++;
-      game = new Game();
+      brawl = brawl ? deal() : null;
+      turns = [];
+      card = null;
+      game = brawl ? Game.fromFen(brawl.fen) : new Game();
       clearGame();
       selected = null;
       targets = [];

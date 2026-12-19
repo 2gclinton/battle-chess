@@ -25,6 +25,8 @@ function go(route: Route): void {
           ? onlineMenu
           : route === 'computer'
             ? computerMenu
+            : route === 'brawl'
+              ? gameScreen({ kind: 'local', resume: false, brawl: true })
             : route.startsWith('bot:')
               ? gameScreen({ kind: 'local', resume: false, computer: { level: route.split(':')[1]!, side: route.endsWith(':b') ? 'b' : 'w' } })
           : route.startsWith('room:')
@@ -53,6 +55,12 @@ if ('serviceWorker' in navigator) {
     onOfflineReady: () => setOfflineStatus(ready),
     onRegisteredSW: (_url, registration) => {
       if (registration?.active) setOfflineStatus(ready);
+      // Look for a newer version every time the game is opened or returned to, so a phone never stays on an old copy.
+      const refresh = (): void => {
+        if (document.visibilityState === 'visible' && navigator.onLine) void registration?.update().catch(() => {});
+      };
+      refresh();
+      document.addEventListener('visibilitychange', refresh);
     },
     onRegisterError: () => setOfflineStatus('Offline storage is unavailable in this browser.'),
   });
