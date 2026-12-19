@@ -1,7 +1,7 @@
 import { drawSquares, SQUARE, squareOrigin } from '../engine/board';
 import { duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
-import type { PieceType } from '../engine/sprites';
+import { CLASSIC_COLOURS, type PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
@@ -295,6 +295,41 @@ export function gameScreen(mode: GameMode): Screen {
       e.idle = true;
     }
 
+    /** A chess piece rattles, cracks and its character bursts out, ready to fight. */
+    async function breakOut(e: Ent): Promise<void> {
+      if (e.look !== 'classic') return;
+      const x0 = e.x;
+      const shell = CLASSIC_COLOURS[e.army];
+      e.idle = false;
+      await scene.tween(420, (p) => {
+        const swing = Math.sin(p * Math.PI * 8) * p;
+        e.x = x0 + Math.round(swing * 1.5);
+        e.rot = swing * 0.14;
+      });
+      e.x = x0;
+      e.rot = 0;
+      scene.burst(e.x + 8, e.y + 9, 22, [shell.f!, shell.s!, shell.k!], 75, 0.6);
+      scene.shake = Math.max(scene.shake, 1.5);
+      e.look = 'character';
+      await scene.tween(240, (p) => {
+        e.sx = e.sy = 0.5 + 0.5 * p + Math.sin(p * Math.PI) * 0.25;
+      });
+      e.sx = e.sy = 1;
+      e.idle = true;
+    }
+
+    /** The winner settles back into its chess piece. */
+    async function shellUp(e: Ent): Promise<void> {
+      if (settings.pieces !== 'classic' || e.look === 'classic') return;
+      const shell = CLASSIC_COLOURS[e.army];
+      scene.burst(e.x + 8, e.y + 9, 12, [shell.f!, '#ffffff'], 45, 0.4);
+      e.look = 'classic';
+      await scene.tween(200, (p) => {
+        e.sy = 0.7 + 0.3 * p + Math.sin(p * Math.PI) * 0.12;
+      });
+      e.sy = 1;
+    }
+
     async function zoom(x: number, y: number, z: number): Promise<void> {
       const cam = scene.camera;
       const from = { ...cam };
@@ -316,13 +351,10 @@ export function gameScreen(mode: GameMode): Screen {
       if (rook && m.rookTo) {
         await Promise.all([walk(mover, dest), walk(rook, origin(m.rookTo))]);
       } else if (victim) {
-        // The fighters step out of their chess shapes for the battle.
-        for (const fighter of [mover, victim]) {
-          if (fighter.look === 'classic') scene.burst(fighter.x + 8, fighter.y + 8, 10, ['#ffffff', '#f6c945'], 40, 0.35);
-          fighter.look = 'character';
-        }
         await zoom((mover.x + victim.x) / 2 + 8, (mover.y + victim.y) / 2 + 8, 2);
+        await Promise.all([breakOut(mover), breakOut(victim)]);
         await duel(scene, mover, victim, dest);
+        await shellUp(mover);
         await zoom(BOARD / 2, BOARD / 2, 1);
       } else {
         await walk(mover, dest);
