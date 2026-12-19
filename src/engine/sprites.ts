@@ -27,17 +27,37 @@ export const ART: Record<Army, Record<PieceType, string[]>> = {
     }
   };
 
+/**
+ * Classic chess shapes for the board, so the side and the kind of piece read at a glance.
+ * k is the outline, f the body and s the shaded base. Each army colours them its own way.
+ */
+export const CLASSIC: Record<PieceType, string[]> = {
+  p: ['................', '................', '................', '......kkkk......', '.....kffffk.....', '.....kffffk.....', '.....kffffk.....', '......kffk......', '.....kffffk.....', '......kffk......', '......kffk......', '.....kffffk.....', '....kffffffk....', '...kffffffffk...', '...kssssssssk...', '...kkkkkkkkkk...'],
+  n: ['................', '.......k.k......', '......kfkfk.....', '.....kffffffk...', '....kffkfffffk..', '...kffffffffffk.', '..kfffffkfffffk.', '..kffkkk.kffffk.', '...kk...kfffffk.', '.......kffffffk.', '......kffffffk..', '.....kfffffffk..', '....kffffffffk..', '...kffffffffffk.', '...kssssssssssk.', '...kkkkkkkkkkkk.'],
+  b: ['.......kk.......', '......kffk......', '.....kffffk.....', '....kfffkffk....', '....kffkfffk....', '....kfkffffk....', '....kffffffk....', '.....kffffk.....', '......kffk......', '.....kffffk.....', '......kffk......', '.....kffffk.....', '....kffffffk....', '...kffffffffk...', '...kssssssssk...', '...kkkkkkkkkk...'],
+  r: ['................', '................', '..kkk.kkkk.kkk..', '..kfk.kffk.kfk..', '..kfkkkffkkkfk..', '..kffffffffffk..', '...kffffffffk...', '....kffffffk....', '....kffffffk....', '....kffffffk....', '....kffffffk....', '....kffffffk....', '...kffffffffk...', '..kffffffffffk..', '..kssssssssssk..', '..kkkkkkkkkkkk..'],
+  q: ['.......kk.......', '..k...kffk...k..', '.kfk..kffk..kfk.', '.kfk.kffffk.kfk.', '..kfkkffffkkfk..', '..kffffffffffk..', '...kffffffffk...', '...kffffffffk...', '....kkkkkkkk....', '....kffffffk....', '.....kffffk.....', '....kffffffk....', '...kffffffffk...', '..kffffffffffk..', '..kssssssssssk..', '..kkkkkkkkkkkk..'],
+  k: ['.......kk.......', '......kffk......', '....kkkffkkk....', '....kffffffk....', '....kkkffkkk....', '..kkk.kffk.kkk..', '.kfffkkffkkfffk.', '.kffffkffkffffk.', '.kffffffffffffk.', '..kffffffffffk..', '...kkkkkkkkkk...', '...kffffffffk...', '...kffffffffk...', '..kffffffffffk..', '..kssssssssssk..', '..kkkkkkkkkkkk..'],
+};
+export const CLASSIC_COLOURS: Record<Army, Record<string, string>> = {
+  hero: { k: '#1b1b2f', f: '#fbf8ee', s: '#c9c2ad' },
+  skel: { k: '#f1eee2', f: '#26263c', s: '#0f0f1c' },
+};
+/** How a piece is drawn on the board. Battles always use the characters. */
+export type Look = 'classic' | 'character';
+
 export type Pixel = [x: number, y: number, colour: string];
 
 /** The coloured pixels of a sprite. Pure data, so it also runs outside a browser. */
-export function pixels(army: Army, type: PieceType): Pixel[] {
-  const rows = ART[army][type];
+export function pixels(army: Army, type: PieceType, look: Look = 'character'): Pixel[] {
+  const rows = look === 'classic' ? CLASSIC[type] : ART[army][type];
+  const palette = look === 'classic' ? CLASSIC_COLOURS[army] : PALETTE;
   const out: Pixel[] = [];
   for (let y = 0; y < SPRITE_SIZE; y++) {
     for (let x = 0; x < SPRITE_SIZE; x++) {
       const key = rows[y]?.[x];
       if (!key || key === '.') continue;
-      const colour = PALETTE[key];
+      const colour = palette[key];
       if (colour) out.push([x, y, colour]);
     }
   }
@@ -52,8 +72,8 @@ export interface Sprite {
 
 const cache = new Map<string, Sprite>();
 
-export function sprite(army: Army, type: PieceType): Sprite {
-  const key = army + type;
+export function sprite(army: Army, type: PieceType, look: Look = 'character'): Sprite {
+  const key = army + type + look;
   const hit = cache.get(key);
   if (hit) return hit;
   const img = document.createElement('canvas');
@@ -62,7 +82,7 @@ export function sprite(army: Army, type: PieceType): Sprite {
   const a = img.getContext('2d')!;
   const b = flash.getContext('2d')!;
   b.fillStyle = '#ffffff';
-  for (const [x, y, colour] of pixels(army, type)) {
+  for (const [x, y, colour] of pixels(army, type, look)) {
     a.fillStyle = colour;
     a.fillRect(x, y, 1, 1);
     b.fillRect(x, y, 1, 1);

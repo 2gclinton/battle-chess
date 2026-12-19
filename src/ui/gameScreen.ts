@@ -1,7 +1,7 @@
 import { drawSquares, SQUARE, squareOrigin } from '../engine/board';
 import { duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
-import type { PieceType } from '../engine/sprites';
+import { CLASSIC_COLOURS, type PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { inviteLink, joinRoom, type RoomConnection } from '../online/connection';
@@ -115,6 +115,7 @@ export function gameScreen(mode: GameMode): Screen {
     const moves = el('p', { className: 'moves' });
     const undoButton = el('button', { className: 'btn', type: 'button', textContent: 'Undo' });
     const modeButton = el('button', { className: 'btn', type: 'button' });
+    const piecesButton = el('button', { className: 'btn', type: 'button' });
     const newButton = el('button', { className: 'btn', type: 'button' });
     const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
     back.setAttribute('aria-label', 'Back to home');
@@ -122,7 +123,7 @@ export function gameScreen(mode: GameMode): Screen {
 
     if (online || brawl) undoButton.hidden = true;
     cardRow.hidden = !brawl;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [newButton]));
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn]), canvas, status, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -130,7 +131,9 @@ export function gameScreen(mode: GameMode): Screen {
       ents.clear();
       for (const p of game.pieces()) {
         const o = origin(p.square);
-        ents.set(p.square, scene.add(ARMY_OF[p.color], p.type, o.x, o.y));
+        const ent = scene.add(ARMY_OF[p.color], p.type, o.x, o.y);
+        ent.look = settings.pieces === 'classic' ? 'classic' : 'character';
+        ents.set(p.square, ent);
       }
     }
 
@@ -143,6 +146,19 @@ export function gameScreen(mode: GameMode): Screen {
         c.fillRect(q.x, q.y, SQUARE, SQUARE);
         c.globalAlpha = 1;
       };
+      if (settings.pieces === 'characters') {
+        // A light tile under every Hero and a dark one under every Skeleton, so the sides never blur together.
+        for (const p of game.pieces()) {
+          if (busy && lastMove && (p.square === lastMove.to || p.square === lastMove.from)) continue;
+          if (p.square === selected) continue;
+          const q = cell(p.square);
+          c.fillStyle = p.color === 'w' ? '#1b1b2f' : '#f1eee2';
+          c.fillRect(q.x + 2, q.y + 1, SQUARE - 4, SQUARE - 2);
+          c.fillRect(q.x + 1, q.y + 2, SQUARE - 2, SQUARE - 4);
+          c.fillStyle = p.color === 'w' ? '#fbf8ee' : '#26263c';
+          c.fillRect(q.x + 2, q.y + 2, SQUARE - 4, SQUARE - 4);
+        }
+      }
       if (lastMove) {
         tint(lastMove.from, '#f6c945', 0.28);
         tint(lastMove.to, '#f6c945', 0.28);
@@ -245,6 +261,7 @@ export function gameScreen(mode: GameMode): Screen {
       moves.hidden = !!pendingPromotion || waitingToStart;
       undoButton.disabled = busy || played() === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
+      piecesButton.textContent = settings.pieces === 'classic' ? 'Pieces: classic' : 'Pieces: characters';
       newButton.className = done || fatal ? 'btn primary' : 'btn';
       canvas.setAttribute('aria-label', `Chess board seen from above. ${turn.textContent}. ${status.textContent}`);
       promoRow.replaceChildren(
@@ -278,6 +295,41 @@ export function gameScreen(mode: GameMode): Screen {
       e.idle = true;
     }
 
+    /** A chess piece rattles, cracks and its character bursts out, ready to fight. */
+    async function breakOut(e: Ent): Promise<void> {
+      if (e.look !== 'classic') return;
+      const x0 = e.x;
+      const shell = CLASSIC_COLOURS[e.army];
+      e.idle = false;
+      await scene.tween(420, (p) => {
+        const swing = Math.sin(p * Math.PI * 8) * p;
+        e.x = x0 + Math.round(swing * 1.5);
+        e.rot = swing * 0.14;
+      });
+      e.x = x0;
+      e.rot = 0;
+      scene.burst(e.x + 8, e.y + 9, 22, [shell.f!, shell.s!, shell.k!], 75, 0.6);
+      scene.shake = Math.max(scene.shake, 1.5);
+      e.look = 'character';
+      await scene.tween(240, (p) => {
+        e.sx = e.sy = 0.5 + 0.5 * p + Math.sin(p * Math.PI) * 0.25;
+      });
+      e.sx = e.sy = 1;
+      e.idle = true;
+    }
+
+    /** The winner settles back into its chess piece. */
+    async function shellUp(e: Ent): Promise<void> {
+      if (settings.pieces !== 'classic' || e.look === 'classic') return;
+      const shell = CLASSIC_COLOURS[e.army];
+      scene.burst(e.x + 8, e.y + 9, 12, [shell.f!, '#ffffff'], 45, 0.4);
+      e.look = 'classic';
+      await scene.tween(200, (p) => {
+        e.sy = 0.7 + 0.3 * p + Math.sin(p * Math.PI) * 0.12;
+      });
+      e.sy = 1;
+    }
+
     async function zoom(x: number, y: number, z: number): Promise<void> {
       const cam = scene.camera;
       const from = { ...cam };
@@ -300,7 +352,9 @@ export function gameScreen(mode: GameMode): Screen {
         await Promise.all([walk(mover, dest), walk(rook, origin(m.rookTo))]);
       } else if (victim) {
         await zoom((mover.x + victim.x) / 2 + 8, (mover.y + victim.y) / 2 + 8, 2);
+        await Promise.all([breakOut(mover), breakOut(victim)]);
         await duel(scene, mover, victim, dest);
+        await shellUp(mover);
         await zoom(BOARD / 2, BOARD / 2, 1);
       } else {
         await walk(mover, dest);
@@ -551,6 +605,12 @@ export function gameScreen(mode: GameMode): Screen {
       sync();
       render();
       think();
+    };
+    piecesButton.onclick = () => {
+      settings.pieces = settings.pieces === 'classic' ? 'characters' : 'classic';
+      saveSettings(settings);
+      if (!busy) sync();
+      render();
     };
     modeButton.onclick = () => {
       settings.animations = MODES[(MODES.indexOf(settings.animations) + 1) % MODES.length]!;
