@@ -1,9 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// The site is served from https://<user>.github.io/battle-chess/.
+// GitHub Pages serves the site from /battle-chess/. Vercel (bonkmate.com) serves it from the root and sets VERCEL=1 in its builds.
 export default defineConfig({
-  base: '/battle-chess/',
+  base: process.env.VERCEL ? '/' : '/battle-chess/',
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
