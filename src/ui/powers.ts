@@ -1,5 +1,6 @@
 import { CARDS } from '../game/brawl';
 import { levelProgress, loadXp, POWER_LEVEL, POWERS_IN_ORDER, XP, xpForLevel } from '../game/progress';
+import { navBar } from './nav';
 import { el, type Screen } from './dom';
 
 /** The powers library: every Brawl power, which ones experience has unlocked, and what comes next. */
@@ -38,6 +39,7 @@ export const powers: Screen = (root, go) => {
       }),
     ),
     play,
+    navBar('powers', go),
   );
   return () => {};
 };

@@ -2,6 +2,7 @@ import { ADJECTIVES, ANIMALS, groupName, nickname } from '../game/names';
 import { ONLINE_URL } from '../online/connection';
 import { createGroup, fetchBoard, identity, joinGroup, leaveGroup, register, rename } from '../online/profile';
 import { cleanCode, CODE_LENGTH, type Board, type BoardScope, type Profile } from '../online/protocol';
+import { navBar } from './nav';
 import { el, type Screen } from './dom';
 
 /** Ratings: this player's nickname and rating, and the leaderboards for everyone, a country, or a group. */
@@ -145,6 +146,7 @@ export const ranks: Screen = (root, go) => {
           el('div', { className: 'row' }, [start, leave]),
         ]
       : [el('p', { className: 'caption', textContent: 'Ratings need online play, which is not switched on yet.' })]),
+    navBar('ranks', go),
   );
   if (ONLINE_URL) {
     render();

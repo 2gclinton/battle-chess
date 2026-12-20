@@ -1,7 +1,7 @@
 import { drawSquares, SQUARE, squareOrigin } from '../engine/board';
 import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
-import { CLASSIC_COLOURS, type PieceType } from '../engine/sprites';
+import { CLASSIC_COLOURS, sprite, type PieceType } from '../engine/sprites';
 import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
 import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { EMOTE_GAP_MS, emoteById, emoteOwnedId, EMOTES, type Emote } from '../game/emotes';
@@ -15,6 +15,8 @@ import { CLAIM_AFTER_MS, type Presence, type Result, type ServerMessage } from '
 import { el, fitCanvas, type Screen } from './dom';
 import { PIECE_NAMES, spriteIcon } from './gallery';
 import { startLoop } from './loop';
+import { pixelIcon } from './icons';
+import { drawCoordinates } from './coords';
 
 /** The chess board, with a battle on every capture. Two players share one device, or each plays on their own online. */
 
@@ -26,6 +28,8 @@ const DRAWS = { stalemate: 'stalemate', repetition: 'repetition', 'fifty-move': 
 const MODES: AnimationMode[] = ['full', 'quick', 'off'];
 const MODE_LABEL: Record<AnimationMode, string> = { full: 'Battles: full', quick: 'Battles: quick', off: 'Battles: off' };
 const BOARD = SQUARE * 8;
+const START: Partial<Record<PieceType, number>> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+const VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
@@ -119,8 +123,14 @@ export function gameScreen(mode: GameMode): Screen {
     const canvas = el('canvas', { className: 'arena board' });
     canvas.setAttribute('role', 'img');
     const ctx = canvas.getContext('2d')!;
-    const turn = el('p', { className: 'turn' });
-    const purse = el('p', { className: 'purse' });
+    const turn = el('p', { className: 'title' });
+    const coinCount = el('span');
+    const purse = el('button', { className: 'pill', type: 'button' }, [pixelIcon('coin'), coinCount]);
+    purse.onclick = () => go('gallery');
+    const gear = el('button', { className: 'btn icon gear', type: 'button', textContent: '⚙' });
+    gear.setAttribute('aria-label', 'Game settings');
+    gear.setAttribute('aria-haspopup', 'dialog');
+    const strips: Record<'top' | 'bottom', HTMLElement> = { top: el('div', { className: 'strip' }), bottom: el('div', { className: 'strip' }) };
     const levelLine = el('p', { className: 'levelup' });
     levelLine.setAttribute('aria-live', 'polite');
     const status = el('p', { className: 'caption' });
@@ -145,7 +155,31 @@ export function gameScreen(mode: GameMode): Screen {
 
     if (online || brawl) undoButton.hidden = true;
     cardRow.hidden = !brawl;
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse]), boardWrap, status, levelLine, promoRow, inviteBox, claimButton, cardRow, moves, el('div', { className: 'row' }, [emoteButton]), tray, el('div', { className: 'row' }, [undoButton, modeButton]), el('div', { className: 'row' }, [piecesButton, newButton]));
+    // Settings that are rarely changed mid-game live in a sheet, so the board and the main actions fit on one phone screen.
+    const sheetBody = el('div', { className: 'sheet-body' }, [el('p', { className: 'label', textContent: 'GAME SETTINGS' }), modeButton, piecesButton]);
+    const closeButton = el('button', { className: 'btn', type: 'button', textContent: 'Close' });
+    const sheet = el('div', { className: 'sheet', hidden: true }, [sheetBody]);
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'Game settings');
+    const closeSheet = (): void => {
+      if (sheet.hidden) return;
+      sheet.hidden = true;
+      gear.focus();
+    };
+    sheet.onclick = (e) => {
+      if (e.target === sheet) closeSheet();
+    };
+    closeButton.onclick = closeSheet;
+    gear.onclick = () => {
+      sheet.hidden = false;
+      modeButton.focus();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') closeSheet();
+    };
+    document.addEventListener('keydown', onKey);
+    const actionRow = el('div', { className: 'row' }, [undoButton, emoteButton]);
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse, gear]), strips.top, boardWrap, strips.bottom, status, levelLine, promoRow, inviteBox, claimButton, cardRow, moves, actionRow, tray, sheet);
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -181,6 +215,7 @@ export function gameScreen(mode: GameMode): Screen {
           c.fillRect(q.x + 2, q.y + 2, SQUARE - 4, SQUARE - 4);
         }
       }
+      drawCoordinates(c, me === 'b');
       if (lastMove) {
         tint(lastMove.from, '#f6c945', 0.28);
         tint(lastMove.to, '#f6c945', 0.28);
@@ -200,12 +235,25 @@ export function gameScreen(mode: GameMode): Screen {
         const k = game.kingSquare(game.turn());
         if (k) tint(k, '#e8362b', 0.5);
       }
-      if (selected) tint(selected, '#ffffff', 0.45);
+      if (selected) {
+        tint(selected, '#ffffff', 0.45);
+        const q = cell(selected);
+        c.fillStyle = '#f6c945';
+        for (const [dx, dy, w, h] of [[0, 0, SQUARE, 2], [0, SQUARE - 2, SQUARE, 2], [0, 0, 2, SQUARE], [SQUARE - 2, 0, 2, SQUARE]] as const) c.fillRect(q.x + dx, q.y + dy, w, h);
+      }
       for (const t of targets) {
         const q = cell(t.to);
         if (!t.capture) {
-          c.fillStyle = 'rgba(20,20,42,0.45)';
-          c.fillRect(q.x + 9, q.y + 9, 4, 4);
+          // A round pixel dot with a light rim, easy to see on both square colours.
+          const cx = q.x + 7;
+          const cy = q.y + 7;
+          c.fillStyle = 'rgba(255,255,255,0.75)';
+          c.fillRect(cx + 2, cy, 4, 8);
+          c.fillRect(cx, cy + 2, 8, 4);
+          c.fillRect(cx + 1, cy + 1, 6, 6);
+          c.fillStyle = '#14142a';
+          c.fillRect(cx + 2, cy + 1, 4, 6);
+          c.fillRect(cx + 1, cy + 2, 6, 4);
           continue;
         }
         c.fillStyle = '#e8362b';
@@ -214,6 +262,43 @@ export function gameScreen(mode: GameMode): Screen {
         for (const [dx, dy] of [[0, 0], [SQUARE - 2, 0], [0, far], [SQUARE - 2, far]] as const) c.fillRect(q.x + dx, q.y + dy, 2, 6);
       }
     };
+
+    /** A small 16 pixel picture of a piece, in the look the board is using. */
+    const miniPiece = (color: Color, type: PieceType): HTMLCanvasElement => {
+      const icon = el('canvas', { width: 16, height: 16 });
+      icon.setAttribute('aria-hidden', 'true');
+      icon.getContext('2d')!.drawImage(sprite(ARMY_OF[color], type, settings.pieces === 'classic' ? 'classic' : 'character').img, 0, 0);
+      return icon;
+    };
+
+    /** The bars above and below the board: who each side is, what they have taken, and whose turn it is. */
+    function drawStrips(done: Outcome | Result): void {
+      const top: Color = me === 'b' ? 'w' : 'b';
+      const count: Record<Color, Partial<Record<PieceType, number>>> = { w: {}, b: {} };
+      for (const p of game.pieces()) count[p.color][p.type] = (count[p.color][p.type] ?? 0) + 1;
+      const material = (c: Color): number => Object.entries(count[c]).reduce((sum, [t, n]) => sum + VALUE[t as PieceType] * (n ?? 0), 0);
+      for (const [slot, color] of [['top', top], ['bottom', other(top)]] as const) {
+        const rival = other(color);
+        const taken: HTMLElement[] = [];
+        for (const type of ['q', 'r', 'b', 'n', 'p'] as PieceType[]) {
+          const n = Math.max(0, (START[type] ?? 0) - (count[rival][type] ?? 0));
+          for (let i = 0; i < n; i++) taken.push(miniPiece(rival, type));
+        }
+        const lead = material(color) - material(rival);
+        const who = bot ? (color === bot.side ? 'You' : `Computer${level ? ` · ${level.name}` : ''}`) : online && me ? (color === me ? 'You' : 'Opponent') : '';
+        const active = !done && !fatal && game.turn() === color;
+        const thinkingNow = active && !!bot && color !== bot.side;
+        const strip = strips[slot];
+        strip.className = active ? 'strip active' : 'strip';
+        strip.replaceChildren(
+          el('div', { className: 'badge' }, [miniPiece(color, 'k')]),
+          el('div', { className: 'side' }, [el('strong', { textContent: SIDE[color] }), ...(who ? [el('small', { textContent: who })] : [])]),
+          el('div', { className: 'taken' }, [...taken, ...(lead > 0 ? [el('span', { className: 'lead', textContent: `+${lead}` })] : [])]),
+          ...(active ? [el('span', { className: 'tomove', textContent: thinkingNow ? 'Thinking' : 'To move' })] : []),
+        );
+        strip.setAttribute('aria-label', `${SIDE[color]}${who ? `, ${who}` : ''}. Taken ${taken.length} pieces.${active ? ' To move.' : ''}`);
+      }
+    }
 
     function render(): void {
       const done = over();
@@ -242,16 +327,14 @@ export function gameScreen(mode: GameMode): Screen {
         newButton.textContent = done || fatal ? 'Back to home' : restartArmed ? 'Tap again to resign' : 'Resign';
         newButton.disabled = !me && !fatal;
       } else {
-        turn.textContent = done ? 'Game over' : !bot ? `${SIDE[game.turn()]} to move` : game.turn() === bot.side ? 'Your move' : 'Computer thinking…';
+        turn.textContent = done ? 'Game over' : bot ? 'Vs computer' : brawl ? 'Brawl' : 'Pass and play';
         status.textContent = pendingPromotion
           ? 'Choose a piece for your pawn.'
           : done
             ? outcomeText(done, me)
             : game.inCheck()
               ? 'Check!'
-              : bot && level
-                ? `You are the ${SIDE[bot.side]}. Level: ${level.name}.`
-                : card
+              : card
                   ? `${CARDS[card.id].about} ${CARDS[card.id].prompts[card.picks.length] ?? ''}`
                   : brawl?.limits.frozen
                     ? 'The piece in the ice cannot move this turn.'
@@ -295,15 +378,26 @@ export function gameScreen(mode: GameMode): Screen {
           }),
         );
       }
-      purse.textContent = `Lv ${levelFor(xp)} · ` + (gained ? `${wallet.coins} coins (+${gained})` : `${wallet.coins} coins`);
+      coinCount.textContent = gained ? `${wallet.coins} +${gained}` : String(wallet.coins);
+      purse.setAttribute('aria-label', `${wallet.coins} coins, level ${levelFor(xp)}. Open the shop`);
+      drawStrips(done);
       levelLine.textContent = levelNote;
       levelLine.hidden = !levelNote;
-      moves.hidden = !!pendingPromotion || waitingToStart;
+      moves.hidden = !!pendingPromotion || waitingToStart || !moves.textContent;
+      // Empty lines take no room, so the main actions stay on screen.
+      status.hidden = !status.textContent;
       undoButton.disabled = busy || played() === 0;
       modeButton.textContent = MODE_LABEL[settings.animations];
       piecesButton.textContent = settings.pieces === 'classic' ? 'Pieces: classic' : 'Pieces: characters';
       newButton.className = done || fatal ? 'btn primary' : 'btn';
-      canvas.setAttribute('aria-label', `Chess board seen from above. ${turn.textContent}. ${status.textContent}`);
+      // Once the game is over, the way on is the main action; until then it waits in the settings sheet.
+      if (done || fatal) {
+        if (newButton.parentElement !== actionRow) actionRow.prepend(newButton);
+      } else if (newButton.parentElement !== sheetBody) {
+        sheetBody.append(newButton, closeButton);
+      }
+      canvas.setAttribute('aria-label', `Chess board seen from above. ${done ? 'Game over' : `${SIDE[game.turn()]} to move`}. ${status.textContent}`);
+      promoRow.hidden = !pendingPromotion;
       promoRow.replaceChildren(
         ...(pendingPromotion
           ? (['q', 'r', 'b', 'n'] as PieceType[]).map((type) => {
@@ -813,6 +907,7 @@ export function gameScreen(mode: GameMode): Screen {
       selected = null;
       targets = [];
       lastMove = pendingPromotion = null;
+      sheet.hidden = true;
       sync();
       render();
       think();
@@ -845,6 +940,7 @@ export function gameScreen(mode: GameMode): Screen {
       window.clearTimeout(restartArmed);
       for (const b of Object.values(bubbles)) window.clearTimeout(b.timer);
       window.removeEventListener('resize', fit);
+      document.removeEventListener('keydown', onKey);
     };
   };
 }

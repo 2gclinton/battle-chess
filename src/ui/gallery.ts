@@ -4,6 +4,7 @@ import { Scene, type Ent } from '../engine/scene';
 import { PIECE_TYPES, skinsFor, sprite, wear, type Army, type PieceType } from '../engine/sprites';
 import { loadSettings, saveSettings } from '../game/save';
 import { attackId, attackPrice, buy, loadWallet, ownsAttack, saveWallet } from '../game/wallet';
+import { navBar } from './nav';
 import { el, fitCanvas, type Screen } from './dom';
 import { startLoop } from './loop';
 
@@ -50,7 +51,7 @@ export const gallery: Screen = (root, go) => {
   back.onclick = () => go('home');
 
   root.replaceChildren(
-    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'ATTACKS' }), purse]),
+    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'SHOP' }), purse]),
     canvas,
     caption,
     el('div', { className: 'row' }, [playButton, speedButton]),
@@ -61,6 +62,7 @@ export const gallery: Screen = (root, go) => {
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACK' }), attackRow]),
     shopLine,
     el('div', {}, [el('p', { className: 'label', textContent: 'VICTIM' }), victimRow]),
+    navBar('gallery', go),
   );
 
   const scene = new Scene(COLS * 22, ROWS * 22);
