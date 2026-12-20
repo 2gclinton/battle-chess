@@ -2,7 +2,8 @@
 
 import type { Brawl } from './brawl';
 
-export type AnimationMode = 'full' | 'quick' | 'off';
+/** How battles play: quick by default, the slower cinematic cut, or not at all. */
+export type AnimationMode = 'quick' | 'cinematic' | 'off';
 export interface Settings {
   animations: AnimationMode;
   /** Classic chess shapes on the board, or the characters standing on team tiles. */
@@ -63,11 +64,12 @@ export function clearGame(): void {
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
-    const animations = raw.animations === 'quick' || raw.animations === 'off' ? raw.animations : 'full';
+    // Older saves used 'full' for the slow cut. Everyone moves to quick, the new default; cinematic is a fresh choice.
+    const animations: AnimationMode = raw.animations === 'off' || raw.animations === 'cinematic' ? raw.animations : 'quick';
     const skin = (id: unknown, fallback: string): string => (typeof id === 'string' ? id : fallback);
     return { animations, pieces: raw.pieces === 'characters' ? 'characters' : 'classic', skins: { hero: skin(raw.skins?.hero, 'hero-classic'), skel: skin(raw.skins?.skel, 'skel-classic') } };
   } catch {
-    return { animations: 'full', pieces: 'classic', skins: { hero: 'hero-classic', skel: 'skel-classic' } };
+    return { animations: 'quick', pieces: 'classic', skins: { hero: 'hero-classic', skel: 'skel-classic' } };
   }
 }
 

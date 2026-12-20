@@ -135,3 +135,22 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .strip .taken:not(:empty) .lead { color: #14142a; }
 .strip .tomove { margin-left: auto; }
 .picks.centre[hidden], .caption[hidden], .moves[hidden] { display: none; }
+/* Drag a piece, or tap it then its square. */
+.board { touch-action: none; }
+/* Powers: the panel that explains a power, and the notice over the board when one is used. */
+.btn.card.unusable { border-style: dashed; border-color: var(--line); color: var(--muted); }
+.hint.centre { margin: 0; text-align: center; }
+.cardinfo { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; border: 2px solid #4aa8ff; background: var(--panel); }
+.cardhead { display: flex; gap: 10px; align-items: center; }
+.cardhead strong { font-size: 18px; color: #86dcff; }
+.cardhead p { margin: 2px 0 0; font-size: 15px; line-height: 1.25; }
+.demo { flex: none; height: 60px; width: auto; image-rendering: pixelated; border-radius: 3px; }
+.cardinfo .step { margin: 0; font-size: 15px; color: var(--gold); }
+.cardinfo .step.muted { color: var(--muted); }
+.cardinfo .btn { min-height: 44px; }
+.cardinfo .btn.primary { min-height: 44px; font-size: 17px; }
+.notice { position: absolute; z-index: 3; left: 50%; top: 8px; transform: translateX(-50%); width: max-content; max-width: 92%; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; border: 2px solid #14142a; background: #86dcff; color: #14142a; line-height: 1.2; text-align: center; pointer-events: none; animation: pop 0.18s ease-out; }
+.notice strong { font-size: 17px; }
+.notice span { font-size: 14px; }
+.power-list li .demo { height: 48px; margin-top: 8px; }
+.power-list li.locked .demo { opacity: 0.45; filter: grayscale(1); }
