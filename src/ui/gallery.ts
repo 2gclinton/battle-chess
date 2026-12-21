@@ -47,11 +47,11 @@ export const gallery: Screen = (root, go) => {
   const playButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Play the battle' });
   const speedButton = el('button', { className: 'btn', type: 'button' });
   const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
-  back.setAttribute('aria-label', 'Back to home');
-  back.onclick = () => go('home');
+  back.setAttribute('aria-label', 'Back to the shop');
+  back.onclick = () => go('store');
 
   root.replaceChildren(
-    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'SHOP' }), purse]),
+    el('div', { className: 'bar' }, [back, el('h1', { className: 'small', textContent: 'ATTACKS' }), purse]),
     canvas,
     caption,
     el('div', { className: 'row' }, [playButton, speedButton]),
@@ -62,7 +62,7 @@ export const gallery: Screen = (root, go) => {
     el('div', {}, [el('p', { className: 'label', textContent: 'ATTACK' }), attackRow]),
     shopLine,
     el('div', {}, [el('p', { className: 'label', textContent: 'VICTIM' }), victimRow]),
-    navBar('gallery', go),
+    navBar('store', go),
   );
 
   const scene = new Scene(COLS * 22, ROWS * 22);

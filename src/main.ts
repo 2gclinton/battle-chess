@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import type { Route } from './ui/dom';
 import { computerMenu } from './ui/computerMenu';
 import { gallery } from './ui/gallery';
+import { store } from './ui/store';
 import { gameScreen } from './ui/gameScreen';
 import { home } from './ui/home';
 import { onlineMenu } from './ui/onlineMenu';
@@ -30,6 +31,8 @@ function go(route: Route): void {
       ? home
       : route === 'gallery'
         ? gallery
+        : route === 'store'
+          ? store
         : route === 'ranks'
           ? ranks
         : route === 'powers'

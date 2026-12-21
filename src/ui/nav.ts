@@ -3,12 +3,12 @@ import { ONLINE_URL } from '../online/connection';
 import { el, type Route } from './dom';
 import { pixelIcon, type IconName } from './icons';
 
-type Tab = 'gallery' | 'powers' | 'home' | 'ranks';
+type Tab = 'store' | 'powers' | 'home' | 'ranks';
 
 /** The tab bar along the bottom of the menu screens. */
 export function navBar(current: Tab, go: (to: Route) => void): HTMLElement {
   const tabs: Array<[Tab, string, IconName]> = [
-    ['gallery', 'Shop', 'chest'],
+    ['store', 'Shop', 'chest'],
     ['home', 'Battle', 'sword'],
     ['powers', `Powers · Lv ${levelFor(loadXp())}`, 'book'],
     ...(ONLINE_URL ? ([['ranks', 'Ranks', 'trophy']] as Array<[Tab, string, IconName]>) : []),
