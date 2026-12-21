@@ -16,6 +16,8 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') return json({ ok: true });
   const s = event.data.object as Stripe.Checkout.Session;
+  // The Stripe account also serves other businesses: only Bonkmate's own checkouts add coins.
+  if (s.metadata?.app !== 'bonkmate') return json({ ok: true });
   const pack = packById(s.metadata?.pack);
   const id = s.metadata?.user_id;
   if (s.payment_status !== 'paid' || !pack || !id) return json({ ok: true });

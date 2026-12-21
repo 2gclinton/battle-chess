@@ -15,7 +15,7 @@ export async function POST(req: Request): Promise<Response> {
     mode: 'payment',
     line_items: [{ quantity: 1, price_data: { currency: CURRENCY, unit_amount: pack.cents, product_data: { name: `Bonkmate! ${pack.name} (${packCoins(pack)} coins)` } } }],
     client_reference_id: id,
-    metadata: { user_id: id, pack: pack.id },
+    metadata: { app: 'bonkmate', user_id: id, pack: pack.id },
     success_url: `${site}/?bought=1`,
     cancel_url: `${site}/?bought=0`,
   });
