@@ -221,3 +221,5 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .toast { position: fixed; left: 50%; bottom: 84px; z-index: 6; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 8px; border: 2px solid #14142a; background: var(--gold); color: #14142a; font-weight: 600; animation: pop 0.18s ease-out; }
 .toast[hidden] { display: none; }
 .sheet-body .row .btn { flex: 1 1 0; }
+.code.email { flex: none; font-size: 17px; letter-spacing: 0; text-transform: none; text-align: left; }
+.linkbtn { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; }

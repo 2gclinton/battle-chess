@@ -1,26 +1,4 @@
-/**
- * Coin packs for real money. They are shown in the store but can only be bought once a payment
- * service is set up (VITE_PAYMENTS_URL at build time). Until then the store says "Coming soon".
- * Prices are placeholders until the owner sets them in the payment service.
- */
-
-export interface CoinPack {
-  id: string;
-  name: string;
-  coins: number;
-  /** Extra coins on top, shown as a bonus. */
-  bonus: number;
-  /** Display price only. The payment service holds the real one. */
-  price: string;
-}
-
-export const COIN_PACKS: CoinPack[] = [
-  { id: 'pouch', name: 'Pouch of coins', coins: 300, bonus: 0, price: '$0.99' },
-  { id: 'sack', name: 'Sack of coins', coins: 900, bonus: 100, price: '$2.99' },
-  { id: 'chest', name: 'Chest of coins', coins: 1800, bonus: 400, price: '$5.99' },
-];
-
-export const PAYMENTS_URL: string = (import.meta.env.VITE_PAYMENTS_URL as string | undefined) ?? '';
+/** The grown-up check shown before any real-money step. Coin pack data is in coinPackData.ts. */
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];

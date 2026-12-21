@@ -60,9 +60,13 @@ function setOfflineStatus(text: string): void {
 }
 
 // An invite link carries the game code. Open that game, and tidy the address so a reload does not rejoin by accident.
-const invited = cleanCode(new URLSearchParams(location.search).get('g') ?? '');
-if (invited) history.replaceState(null, '', location.pathname);
-go(invited ? `room:${invited}` : 'home');
+const params = new URLSearchParams(location.search);
+const invited = cleanCode(params.get('g') ?? '');
+// Coming back from the Stripe checkout page opens the shop, which collects the coins.
+const fromCheckout = params.get('bought');
+if (fromCheckout !== null) sessionStorage.setItem('bonkmate.checkout', fromCheckout === '1' ? 'paid' : 'cancelled');
+if (invited || fromCheckout !== null) history.replaceState(null, '', location.pathname);
+go(invited ? `room:${invited}` : fromCheckout !== null ? 'store' : 'home');
 
 if ('serviceWorker' in navigator) {
   const ready = 'Saved on this device. Plays with no network.';

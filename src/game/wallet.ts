@@ -9,6 +9,8 @@ export interface Wallet {
   coins: number;
   /** Ids of everything bought, such as `attack:hero:n:2`. */
   owned: string[];
+  /** Coins paid for with real money that are already in `coins` (see accountSync.ts). */
+  credited: number;
 }
 
 /** Every new player starts with enough for one cheap unlock. */
@@ -26,7 +28,7 @@ export const REWARDS = {
 export const attackId = (army: Army, type: PieceType, index: number): string => `attack:${army}:${type}:${index}`;
 export const attackPrice = (index: number): number => ATTACK_PRICES[index] ?? ATTACK_PRICES[ATTACK_PRICES.length - 1]!;
 
-export const newWallet = (): Wallet => ({ coins: STARTING_COINS, owned: [] });
+export const newWallet = (): Wallet => ({ coins: STARTING_COINS, owned: [], credited: 0 });
 
 export function ownsAttack(w: Wallet, army: Army, type: PieceType, index: number): boolean {
   return attackPrice(index) === 0 || w.owned.includes(attackId(army, type, index));
@@ -46,7 +48,7 @@ export function earn(w: Wallet, coins: number): Wallet {
 /** Buys something, or returns null if it is already owned or costs more than the wallet holds. */
 export function buy(w: Wallet, id: string, price: number): Wallet | null {
   if (w.owned.includes(id) || price < 0 || price > w.coins) return null;
-  return { coins: w.coins - price, owned: [...w.owned, id] };
+  return { ...w, coins: w.coins - price, owned: [...w.owned, id] };
 }
 
 /** What a finished game pays. `won` is null when two people shared the device. */
@@ -65,7 +67,8 @@ export function parseWallet(raw: unknown): Wallet {
   const w = raw as Partial<Wallet>;
   const coins = typeof w.coins === 'number' && Number.isFinite(w.coins) && w.coins >= 0 ? Math.floor(w.coins) : STARTING_COINS;
   const owned = Array.isArray(w.owned) ? [...new Set(w.owned.filter((id): id is string => typeof id === 'string'))] : [];
-  return { coins, owned };
+  const credited = typeof w.credited === 'number' && Number.isFinite(w.credited) && w.credited > 0 ? Math.floor(w.credited) : 0;
+  return { coins, owned, credited };
 }
 
 export function loadWallet(): Wallet {

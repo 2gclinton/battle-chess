@@ -144,7 +144,7 @@ export function featuredBundles(w: Wallet, day: string): Bundle[] {
 /** Buys every item in a bundle at once, or returns null if the wallet is short. */
 export function buyBundle(w: Wallet, b: Bundle): Wallet | null {
   if (b.items.length === 0 || b.price > w.coins || b.items.some((it) => w.owned.includes(it.id))) return null;
-  return { coins: w.coins - b.price, owned: [...w.owned, ...b.items.map((it) => it.id)] };
+  return { ...w, coins: w.coins - b.price, owned: [...w.owned, ...b.items.map((it) => it.id)] };
 }
 
 /* ---------- The store's own day-to-day state ---------- */
