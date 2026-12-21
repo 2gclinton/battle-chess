@@ -174,7 +174,7 @@ export const home: Screen = (root, go) => {
   root.replaceChildren(
     el('header', { className: 'topbar' }, [player, purse]),
     el('h1', { textContent: 'BONKMATE!' }),
-    el('p', { className: 'caption', textContent: 'Superpowered bonkmate' }),
+    el('p', { className: 'caption', textContent: 'Superpowered checkmate' }),
     canvas,
     ...resume,
     el('div', { className: 'battlerow' }, [battle, modeBtn]),
