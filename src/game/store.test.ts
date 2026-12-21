@@ -6,7 +6,7 @@ import {
 } from './store';
 import { buy, newWallet, type Wallet } from './wallet';
 
-const rich = (): Wallet => ({ coins: 100000, owned: [] });
+const rich = (): Wallet => ({ coins: 100000, owned: [], credited: 0 });
 
 describe('store', () => {
   it('sells only paid items, each once', () => {
@@ -41,11 +41,11 @@ describe('store', () => {
   it('never offers something already owned, and sells a deal at its discount once', () => {
     const day = '2026-12-21';
     const first = pickDeals(newWallet(), day)[0]!;
-    const w: Wallet = { coins: 1000, owned: [first] };
+    const w: Wallet = { coins: 1000, owned: [first], credited: 0 };
     expect(pickDeals(w, day)).not.toContain(first);
-    const s = refresh(newStoreState(), { coins: 1000, owned: [] }, day);
+    const s = refresh(newStoreState(), { coins: 1000, owned: [], credited: 0 }, day);
     const item = catalog().find((it) => it.id === s.deals[0])!;
-    const after = buyDeal(s, { coins: 1000, owned: [] }, item.id)!;
+    const after = buyDeal(s, { coins: 1000, owned: [], credited: 0 }, item.id)!;
     expect(after.coins).toBe(1000 - salePrice(item.price, 50));
     expect(buyDeal(s, after, item.id)).toBeNull();
     expect(buyDeal(s, after, 'attack:hero:n:9')).toBeNull();
@@ -63,7 +63,7 @@ describe('store', () => {
     const done = buyBundle(part, smaller)!;
     expect(pieceLevel(done, 'hero', 'n')).toBe(4);
     expect(bundles(done).find((b) => b.id === 'bundle:hero-n')).toBeUndefined();
-    expect(buyBundle({ coins: 1, owned: [] }, knight)).toBeNull();
+    expect(buyBundle({ coins: 1, owned: [], credited: 0 }, knight)).toBeNull();
   });
 
   it('features a few bundles a day', () => {

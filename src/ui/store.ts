@@ -1,5 +1,7 @@
 import { PIECE_TYPES, SKINS, wear, type Army, type PieceType } from '../engine/sprites';
-import { COIN_PACKS, grownUpQuestion, PAYMENTS_URL, type CoinPack } from '../game/coinPacks';
+import { COIN_PACKS, packCoins, packPrice, PACKS_PER_DAY, type CoinPack } from '../game/coinPackData';
+import { grownUpQuestion } from '../game/coinPacks';
+import { ACCOUNTS_ON, checkout, currentAccount, pushWallet, sendCode, signInWithCode, signOut, syncWallet, type Account } from '../online/account';
 import { EMOTES } from '../game/emotes';
 import { loadSettings } from '../game/save';
 import {
@@ -59,6 +61,7 @@ export const store: Screen = (root, go) => {
   let state = refresh(loadStoreState(), wallet, today);
   saveStoreState(state);
   let army: Army = 'hero';
+  let account: Account | null = null;
 
   const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
   back.setAttribute('aria-label', 'Back to home');
@@ -100,6 +103,7 @@ export const store: Screen = (root, go) => {
       if (!paid) return;
       wallet = paid;
       saveWallet(wallet);
+      if (account) void pushWallet(wallet);
       say(done);
       render();
     };
@@ -109,8 +113,15 @@ export const store: Screen = (root, go) => {
     cancel.focus();
   }
 
-  /** The grown-up check, then on to the payment page. */
-  function openPack(pack: CoinPack): void {
+  /** A sheet with a title, some lines and buttons. Returns the body so a step can add to it. */
+  function showSheet(title: string, ...parts: HTMLElement[]): void {
+    sheet.setAttribute('aria-label', title);
+    sheet.replaceChildren(el('div', { className: 'sheet-body' }, [el('p', { className: 'sheet-title', textContent: title }), ...parts]));
+    sheet.hidden = false;
+  }
+
+  /** Step 1 of buying coins: a sum in words that a young child cannot easily answer. */
+  function grownUpCheck(intro: string, then: () => void): void {
     const q = grownUpQuestion(Math.random);
     const input = el('input', { className: 'code answer', inputMode: 'numeric', autocomplete: 'off' });
     input.setAttribute('aria-label', 'Answer');
@@ -125,21 +136,97 @@ export const store: Screen = (root, go) => {
         input.focus();
         return;
       }
-      location.href = `${PAYMENTS_URL.replace(/\/+$/, '')}/checkout?pack=${encodeURIComponent(pack.id)}`;
+      then();
     };
-    sheet.setAttribute('aria-label', 'Grown-ups only');
-    sheet.replaceChildren(
-      el('div', { className: 'sheet-body' }, [
-        el('p', { className: 'sheet-title', textContent: 'Grown-ups only' }),
-        el('p', { className: 'hint', textContent: `${pack.name} costs ${pack.price} of real money. To carry on, answer this:` }),
-        el('p', { className: 'caption', textContent: q.question }),
-        input,
-        wrong,
-        el('div', { className: 'row' }, [cancel, next]),
-      ]),
-    );
-    sheet.hidden = false;
+    showSheet('Grown-ups only', el('p', { className: 'hint', textContent: `${intro} To carry on, answer this:` }), el('p', { className: 'caption', textContent: q.question }), input, wrong, el('div', { className: 'row' }, [cancel, next]));
     input.focus();
+  }
+
+  /** Step 2, if needed: the grown-up signs in with a code sent to their email. */
+  function signIn(then: () => void): void {
+    const email = el('input', { className: 'code email', type: 'email', autocomplete: 'email', placeholder: 'grown-up@example.com' });
+    email.setAttribute('aria-label', 'Email address');
+    const note = el('p', { className: 'hint warn', hidden: true });
+    const send = el('button', { className: 'btn primary', type: 'button', textContent: 'Send code' });
+    const cancel = el('button', { className: 'btn', type: 'button', textContent: 'Cancel' });
+    cancel.onclick = closeSheet;
+    send.onclick = async () => {
+      const address = email.value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+        note.textContent = 'Please type a whole email address.';
+        note.hidden = false;
+        return;
+      }
+      send.disabled = true;
+      try {
+        await sendCode(address);
+        enterCode(address, then);
+      } catch {
+        note.textContent = 'The code could not be sent. Check the address and try again.';
+        note.hidden = false;
+        send.disabled = false;
+      }
+    };
+    showSheet(
+      'Grown-up sign-in',
+      el('p', { className: 'hint', textContent: 'Coins you buy are kept in this account, so they follow the player to any phone. We only use the email to sign in.' }),
+      email,
+      note,
+      el('div', { className: 'row' }, [cancel, send]),
+    );
+    email.focus();
+  }
+
+  function enterCode(address: string, then: () => void): void {
+    const code = el('input', { className: 'code answer', inputMode: 'numeric', autocomplete: 'one-time-code' });
+    code.setAttribute('aria-label', 'Code from the email');
+    const note = el('p', { className: 'hint warn', hidden: true, textContent: 'That code did not work. Try again.' });
+    const ok = el('button', { className: 'btn primary', type: 'button', textContent: 'Sign in' });
+    const cancel = el('button', { className: 'btn', type: 'button', textContent: 'Cancel' });
+    cancel.onclick = closeSheet;
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        await signInWithCode(address, code.value.trim());
+        account = await currentAccount();
+        await sync();
+        then();
+      } catch {
+        note.hidden = false;
+        ok.disabled = false;
+      }
+    };
+    showSheet('Check your email', el('p', { className: 'hint', textContent: `We sent a code to ${address}. Type it here.` }), code, note, el('div', { className: 'row' }, [cancel, ok]));
+    code.focus();
+  }
+
+  /** Step 3: off to Stripe's own payment page. */
+  async function pay(pack: CoinPack): Promise<void> {
+    showSheet('Opening checkout...', el('p', { className: 'hint', textContent: `${pack.name}: ${packCoins(pack)} coins for ${packPrice(pack)}.` }));
+    try {
+      await checkout(pack.id);
+    } catch (e) {
+      const close = el('button', { className: 'btn', type: 'button', textContent: 'OK' });
+      close.onclick = closeSheet;
+      showSheet('Checkout did not open', el('p', { className: 'hint', textContent: e instanceof Error ? e.message : 'Please try again later.' }), close);
+    }
+  }
+
+  function openPack(pack: CoinPack): void {
+    grownUpCheck(`${pack.name} costs ${packPrice(pack)} of real money.`, () => (account ? void pay(pack) : signIn(() => void pay(pack))));
+  }
+
+  /** Brings in coins bought on any device, and saves this phone's unlocks to the account. */
+  async function sync(): Promise<void> {
+    if (!account) return;
+    try {
+      const got = await syncWallet();
+      wallet = got.wallet;
+      if (got.arrived) say(`+${got.arrived} coins arrived!`);
+      render();
+    } catch {
+      /* Offline or signed out: the phone keeps its own wallet until next time. */
+    }
   }
 
   function section(title: string, note: string, ...children: HTMLElement[]): HTMLElement {
@@ -159,6 +246,7 @@ export const store: Screen = (root, go) => {
       wallet = got.wallet;
       saveStoreState(state);
       saveWallet(wallet);
+      if (account) void pushWallet(wallet);
       say(`+${got.coins} coins`);
       render();
     };
@@ -248,7 +336,18 @@ export const store: Screen = (root, go) => {
   }
 
   function packs(): HTMLElement {
-    const on = !!PAYMENTS_URL;
+    const on = ACCOUNTS_ON;
+    const who = account
+      ? (() => {
+          const out = el('button', { className: 'linkbtn', type: 'button', textContent: 'Sign out' });
+          out.onclick = async () => {
+            await signOut().catch(() => {});
+            account = null;
+            render();
+          };
+          return el('p', { className: 'hint fine' }, [`Grown-up account: ${account.email}. `, out]);
+        })()
+      : el('p', { className: 'hint fine', textContent: on ? `A grown-up signs in to buy coins. They then follow the player to any phone. Up to ${PACKS_PER_DAY} packs a day.` : 'Coins come from playing for now: every game, capture and win pays.' });
     return section(
       'Coins',
       on ? 'Grown-ups only' : 'Coming soon',
@@ -259,17 +358,17 @@ export const store: Screen = (root, go) => {
           const b = el('button', { className: 'deal pack', type: 'button' }, [
             ...(p.bonus ? [el('span', { className: 'off', textContent: `+${p.bonus}` })] : []),
             pixelIcon(p.id === 'pouch' ? 'coin' : 'chest'),
-            el('strong', { textContent: String(p.coins + p.bonus) }),
+            el('strong', { textContent: String(packCoins(p)) }),
             el('small', { textContent: p.name }),
-            el('span', { className: 'cost money', textContent: on ? p.price : 'Soon' }),
+            el('span', { className: 'cost money', textContent: on ? packPrice(p) : 'Soon' }),
           ]);
           b.disabled = !on;
-          b.setAttribute('aria-label', on ? `${p.name}, ${p.coins + p.bonus} coins, ${p.price}` : `${p.name}, coming soon`);
+          b.setAttribute('aria-label', on ? `${p.name}, ${packCoins(p)} coins, ${packPrice(p)}` : `${p.name}, coming soon`);
           b.onclick = () => openPack(p);
           return b;
         }),
       ),
-      el('p', { className: 'hint fine', textContent: on ? 'Coins you buy are kept on this device only.' : 'Coins come from playing for now: every game, capture and win pays.' }),
+      who,
     );
   }
 
@@ -290,6 +389,20 @@ export const store: Screen = (root, go) => {
   };
   document.addEventListener('keydown', onKey);
   render();
+  const returned = sessionStorage.getItem('bonkmate.checkout');
+  sessionStorage.removeItem('bonkmate.checkout');
+  if (returned === 'cancelled') say('No payment was made.');
+  if (ACCOUNTS_ON)
+    void currentAccount().then(async (a) => {
+      account = a;
+      render();
+      await sync();
+      // Stripe tells the server a moment after the payment page closes, so look once more.
+      if (returned === 'paid') {
+        say('Payment done. Your coins are on the way.');
+        setTimeout(() => void sync(), 4000);
+      }
+    });
   return () => {
     clearTimeout(toastTimer);
     document.removeEventListener('keydown', onKey);

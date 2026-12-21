@@ -46,6 +46,6 @@ describe('wallet', () => {
     expect(parseWallet(null)).toEqual(newWallet());
     expect(parseWallet('nonsense')).toEqual(newWallet());
     expect(parseWallet({ coins: -5, owned: 'x' })).toEqual(newWallet());
-    expect(parseWallet({ coins: 12.7, owned: ['a', 'a', 3] })).toEqual({ coins: 12, owned: ['a'] });
+    expect(parseWallet({ coins: 12.7, owned: ['a', 'a', 3] })).toEqual({ coins: 12, owned: ['a'], credited: 0 });
   });
 });

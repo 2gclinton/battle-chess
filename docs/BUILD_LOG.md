@@ -91,3 +91,14 @@ Greg asked for "a store for upgrades like clash royale has and a way to buy extr
 - Every coin purchase asks to confirm first. No random or mystery boxes, on purpose: prices are always shown up front, which matters for children.
 - The old attack viewer stays as "Watch every attack and skin" from the shop.
 - Coin packs (`src/game/coinPacks.ts`) show "Soon" until a payment service exists (`VITE_PAYMENTS_URL` at build time). With it set, a grown-up check (a subtraction written in words) comes before going to `<url>/checkout?pack=<id>`. The payment server itself is not built yet: it waits on Greg's choice of approach.
+
+## Grown-up accounts and Stripe coin packs (2026-12-21)
+
+Greg chose "Stripe plus player accounts" for buying coins.
+
+- Accounts: Neon project `bonkmate` (rough-sun-75556472) with Neon Auth. A grown-up signs in with a code sent to their email. Tables `players` (saved wallet, `bought` = paid coins) and `purchases` (one row per Stripe checkout).
+- Server: Vercel functions in `api/` on bonkmate.com: `wallet` (GET/PUT), `checkout` (starts Stripe Checkout, limit 3 packs a day per account), `stripe-webhook` (adds coins once per checkout, after Stripe confirms payment).
+- Phone: `src/online/account.ts`, merge rules in `src/game/accountSync.ts` (unlocks joined, larger balance wins, paid coins arrive exactly once). Buying: grown-up question, then sign-in if needed, then Stripe's own page. Returning from Stripe opens the shop and collects the coins.
+- Only the Vercel build has accounts (it sets `VITE_NEON_AUTH_URL`). The GitHub Pages copy keeps "Soon".
+- Vercel settings needed: `VITE_NEON_AUTH_URL`, `NEON_AUTH_URL`, `DATABASE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+- Before real launch: own email sender for sign-in codes (Neon's shared one is rate-limited), switch Stripe to live, check prices and tax.
