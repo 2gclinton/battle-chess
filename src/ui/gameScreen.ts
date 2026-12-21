@@ -2,8 +2,8 @@ import { drawSquares, SQUARE, squareOrigin } from '../engine/board';
 import { ATTACKS, duel } from '../engine/duel';
 import { Scene, type Ent } from '../engine/scene';
 import { CLASSIC_COLOURS, sprite, type PieceType } from '../engine/sprites';
-import { ARMY_OF, Game, type Color, type MoveResult, type Outcome, type Target } from '../game/chess';
-import { clearGame, clearOnline, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
+import { ARMY_OF, Game, type Color, type MoveResult, type Ending, type Target } from '../game/chess';
+import { clearGame, clearOnline, loadClockChoice, loadGame, loadSettings, saveGame, saveSettings, type AnimationMode } from '../game/save';
 import { EMOTE_GAP_MS, emoteById, emoteOwnedId, EMOTES, type Emote } from '../game/emotes';
 import { emoteFace } from './emoteFace';
 import { gameXp, levelFor, loadXp, newPowers, saveXp, unlockedPowers, XP } from '../game/progress';
@@ -17,6 +17,9 @@ import { PIECE_NAMES, spriteIcon } from './gallery';
 import { startLoop } from './loop';
 import { pixelIcon } from './icons';
 import { drawCoordinates } from './coords';
+import { powerDemo } from './powerDemo';
+import { controlById, DRAIN_FLOOR, formatClock, startClock, timeSwing, type ClockState } from '../game/clock';
+import { boardChange, type BoardChange } from '../game/diff';
 
 /** The chess board, with a battle on every capture. Two players share one device, or each plays on their own online. */
 
@@ -25,19 +28,22 @@ type RemoteMove = Extract<ServerMessage, { t: 'move' }>;
 
 const SIDE: Record<Color, string> = { w: 'Heroes', b: 'Skeletons' };
 const DRAWS = { stalemate: 'stalemate', repetition: 'repetition', 'fifty-move': 'the fifty-move rule', material: 'too few pieces to win' } as const;
-const MODES: AnimationMode[] = ['full', 'quick', 'off'];
-const MODE_LABEL: Record<AnimationMode, string> = { full: 'Battles: full', quick: 'Battles: quick', off: 'Battles: off' };
+const MODES: AnimationMode[] = ['quick', 'cinematic', 'off'];
+const MODE_LABEL: Record<AnimationMode, string> = { quick: 'Battles: quick', cinematic: 'Battles: cinematic', off: 'Battles: off' };
+/** How fast scene time runs for each setting. Quick keeps a capture to about a second, on the board with no zoom. */
+const PACE: Record<AnimationMode, number> = { quick: 3.2, cinematic: 1, off: 1 };
 const BOARD = SQUARE * 8;
 const START: Partial<Record<PieceType, number>> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
 const VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
-function outcomeText(o: Outcome | Result, me: Color | null): string {
+function outcomeText(o: Ending | Result, me: Color | null): string {
   if (!o) return '';
   if (o.kind === 'draw') return `Draw by ${DRAWS[o.reason]}.`;
   const verdict = me ? (o.winner === me ? ' You won.' : ' You lost.') : '';
   if (o.kind === 'checkmate') return `Checkmate. The ${SIDE[o.winner]} win.${verdict}`;
+  if (o.kind === 'timeout') return `Time is up for the ${SIDE[other(o.winner)]}. The ${SIDE[o.winner]} win.${verdict}`;
   if (o.kind === 'resigned') return `The ${SIDE[other(o.winner)]} resigned.${verdict}`;
   return `The ${SIDE[other(o.winner)]} left the game.${verdict}`;
 }
@@ -61,12 +67,17 @@ export function gameScreen(mode: GameMode): Screen {
     let engine: Engine | null = null;
     let thinking = 0;
     // Brawl mode: the cards each side holds, and the state at the start of the last two turns for Second wind.
-    let brawl: Brawl | null = local ? (local.resume ? (saved?.brawl?.state ?? null) : local.brawl ? deal(Math.random, unlockedPowers(loadXp())) : null) : null;
+    // The chess clock, for games on this device only. Time runs for the side to move once the first move is made, and stops during animations.
+    const control = local ? controlById(local.resume ? saved?.clock?.control : loadClockChoice()) : null;
+    let clock: ClockState | null = control ? (local?.resume && saved?.clock ? saved.clock : startClock(control)) : null;
+    let timeUp: Ending = null;
+    let brawl: Brawl | null = local ? (local.resume ? (saved?.brawl?.state ?? null) : local.brawl ? deal(Math.random, unlockedPowers(loadXp()), !!control) : null) : null;
     let turns: Brawl[] = saved?.brawl?.turns ?? [];
     let card: { id: CardId; picks: string[]; options: string[] } | null = null;
     const playable = new Map<string, boolean>();
     if (brawl) game = Game.fromFen(brawl.fen, brawl.limits);
-    const store = (): void => saveGame(brawl ? { pgn: '', brawl: { state: brawl, turns } } : bot ? { pgn: game.toSave(), computer: bot } : { pgn: game.toSave() });
+    const store = (): void =>
+      saveGame({ ...(brawl ? { pgn: '', brawl: { state: brawl, turns } } : bot ? { pgn: game.toSave(), computer: bot } : { pgn: game.toSave() }), ...(clock ? { clock } : {}) });
     const played = (): number => (brawl ? brawl.log.length : game.history().length);
 
     // This device's side: fixed against the computer, known online once the room has answered, unset when sharing a phone.
@@ -96,7 +107,7 @@ export function gameScreen(mode: GameMode): Screen {
       const p = place(square);
       return { x: p.col * SQUARE, y: p.row * SQUARE };
     };
-    const over = (): Outcome | Result => (online ? result : game.outcome());
+    const over = (): Ending | Result => (online ? result : (timeUp ?? game.outcome()));
     const myTurn = (): boolean => (online ? me !== null && connected && !sent && game.turn() === me : !bot || game.turn() === bot.side);
     const settings = loadSettings();
     const scene = new Scene(BOARD, BOARD);
@@ -104,13 +115,15 @@ export function gameScreen(mode: GameMode): Screen {
     let selected: string | null = null;
     let targets: Target[] = [];
     let lastMove: { from: string; to: string } | null = null;
+    // The squares the last power touched, lit until the next move so the other player can see what changed.
+    let cardMarks: string[] = [];
     let pendingPromotion: { from: string; to: string } | null = null;
     let busy = false;
     let restartArmed = 0;
     // Coins: a move pays once, even if it is undone and played again, and so does the end of a game.
     let wallet = loadWallet();
     let paidPly = played();
-    let endPaid = !!game.outcome();
+    let endPaid = !!game.outcome() || (!!clock && (clock.left.w <= 0 || clock.left.b <= 0));
     let gained = 0;
     let trayOpen = false;
     let xp = loadXp();
@@ -140,6 +153,13 @@ export function gameScreen(mode: GameMode): Screen {
     const shareButton = el('button', { className: 'btn primary', type: 'button' });
     const inviteBox = el('div', { className: 'invite' }, [codeLine, shareButton]);
     const cardRow = el('div', { className: 'row' });
+    // Opens when a power is tapped: a picture of what it does, the step to take, and a way out.
+    const cardInfo = el('div', { className: 'cardinfo', hidden: true });
+    const cardHint = el('p', { className: 'hint centre', textContent: 'Tap a power to see what it does.' });
+    // Says over the board which power was just used, so the other player sees what changed.
+    const notice = el('div', { className: 'notice', hidden: true });
+    notice.setAttribute('role', 'status');
+    let noticeTimer = 0;
     const claimButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Claim the win' });
     const moves = el('p', { className: 'moves' });
     const undoButton = el('button', { className: 'btn', type: 'button', textContent: 'Undo' });
@@ -148,13 +168,12 @@ export function gameScreen(mode: GameMode): Screen {
     const newButton = el('button', { className: 'btn', type: 'button' });
     const emoteButton = el('button', { className: 'btn', type: 'button', textContent: 'Emotes' });
     const tray = el('div', { className: 'row wrap tray' });
-    const boardWrap = el('div', { className: 'boardwrap' }, [canvas]);
+    const boardWrap = el('div', { className: 'boardwrap' }, [canvas, notice]);
     const back = el('button', { className: 'btn icon', type: 'button', textContent: '‹' });
     back.setAttribute('aria-label', 'Back to home');
     back.onclick = () => go('home');
 
     if (online || brawl) undoButton.hidden = true;
-    cardRow.hidden = !brawl;
     // Settings that are rarely changed mid-game live in a sheet, so the board and the main actions fit on one phone screen.
     const sheetBody = el('div', { className: 'sheet-body' }, [el('p', { className: 'label', textContent: 'GAME SETTINGS' }), modeButton, piecesButton]);
     const closeButton = el('button', { className: 'btn', type: 'button', textContent: 'Close' });
@@ -179,7 +198,7 @@ export function gameScreen(mode: GameMode): Screen {
     };
     document.addEventListener('keydown', onKey);
     const actionRow = el('div', { className: 'row' }, [undoButton, emoteButton]);
-    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse, gear]), strips.top, boardWrap, strips.bottom, status, levelLine, promoRow, inviteBox, claimButton, cardRow, moves, actionRow, tray, sheet);
+    root.replaceChildren(el('div', { className: 'bar' }, [back, turn, purse, gear]), strips.top, boardWrap, strips.bottom, status, levelLine, promoRow, inviteBox, claimButton, cardInfo, cardRow, cardHint, moves, actionRow, tray, sheet);
 
     /** Puts every piece exactly where the rules say it is. Runs after every move, so the board can never drift. */
     function sync(): void {
@@ -216,6 +235,7 @@ export function gameScreen(mode: GameMode): Screen {
         }
       }
       drawCoordinates(c, me === 'b');
+      for (const square of cardMarks) tint(square, '#4aa8ff', 0.35);
       if (lastMove) {
         tint(lastMove.from, '#f6c945', 0.28);
         tint(lastMove.to, '#f6c945', 0.28);
@@ -271,8 +291,22 @@ export function gameScreen(mode: GameMode): Screen {
       return icon;
     };
 
+    const clockFaces: Record<Color, HTMLElement> = { w: el('span', { className: 'clock' }), b: el('span', { className: 'clock' }) };
+    /** Shows each side's time, lit for the side whose clock is running and red when it is nearly out. */
+    function drawClocks(): void {
+      if (!clock) return;
+      const done = !!over();
+      for (const color of ['w', 'b'] as Color[]) {
+        const face = clockFaces[color];
+        const left = clock.left[color];
+        face.textContent = formatClock(left);
+        face.className = `clock${!done && game.turn() === color ? ' running' : ''}${left < 20_000 ? ' low' : ''}`;
+        face.setAttribute('aria-label', `${SIDE[color]} clock, ${formatClock(left)}`);
+      }
+    }
+
     /** The bars above and below the board: who each side is, what they have taken, and whose turn it is. */
-    function drawStrips(done: Outcome | Result): void {
+    function drawStrips(done: Ending | Result): void {
       const top: Color = me === 'b' ? 'w' : 'b';
       const count: Record<Color, Partial<Record<PieceType, number>>> = { w: {}, b: {} };
       for (const p of game.pieces()) count[p.color][p.type] = (count[p.color][p.type] ?? 0) + 1;
@@ -294,7 +328,8 @@ export function gameScreen(mode: GameMode): Screen {
           el('div', { className: 'badge' }, [miniPiece(color, 'k')]),
           el('div', { className: 'side' }, [el('strong', { textContent: SIDE[color] }), ...(who ? [el('small', { textContent: who })] : [])]),
           el('div', { className: 'taken' }, [...taken, ...(lead > 0 ? [el('span', { className: 'lead', textContent: `+${lead}` })] : [])]),
-          ...(active ? [el('span', { className: 'tomove', textContent: thinkingNow ? 'Thinking' : 'To move' })] : []),
+          ...(active && (!clock || thinkingNow) ? [el('span', { className: 'tomove', textContent: thinkingNow ? 'Thinking' : 'To move' })] : []),
+          ...(clock ? [clockFaces[color]] : []),
         );
         strip.setAttribute('aria-label', `${SIDE[color]}${who ? `, ${who}` : ''}. Taken ${taken.length} pieces.${active ? ' To move.' : ''}`);
       }
@@ -335,34 +370,15 @@ export function gameScreen(mode: GameMode): Screen {
             : game.inCheck()
               ? 'Check!'
               : card
-                  ? `${CARDS[card.id].about} ${CARDS[card.id].prompts[card.picks.length] ?? ''}`
-                  : brawl?.limits.frozen
-                    ? 'The piece in the ice cannot move this turn.'
-                    : brawl?.limits.shielded
-                      ? 'The shielded piece cannot be captured this turn.'
-                      : '';
+                ? ''
+                : limitText();
         newButton.textContent = restartArmed ? 'Tap again to start over' : 'New game';
       }
       inviteBox.hidden = !waitingToStart;
       shareButton.textContent = copied ? 'Link copied' : 'Send invite link';
       claimButton.hidden = !(online && matched && !done && rivalAway && awaySince !== null && Date.now() - awaySince >= CLAIM_AFTER_MS);
       moves.textContent = brawl ? brawl.log.slice(-5).join('  ') : movesText(game.history());
-      if (brawl) {
-        const state = brawl;
-        cardRow.replaceChildren(
-          ...state.hands[game.turn()].map((id) => {
-            const b = el('button', { className: 'btn card', type: 'button', textContent: CARDS[id].name });
-            const key = `${state.fen}|${id}|${turns.length}`;
-            if (!playable.has(key)) playable.set(key, canPlay(state, id, turns));
-            b.disabled = busy || !!done || !!pendingPromotion || !playable.get(key);
-            b.setAttribute('aria-pressed', String(card?.id === id));
-            b.setAttribute('aria-label', `${CARDS[id].name}. ${CARDS[id].about}`);
-            b.onclick = () => pickCard(id);
-            return b;
-          }),
-        );
-        if (state.hands[game.turn()].length === 0) cardRow.replaceChildren(el('p', { className: 'hint', textContent: 'No cards left.' }));
-      }
+      renderCards(done);
       emoteButton.setAttribute('aria-expanded', String(trayOpen));
       emoteButton.disabled = !!online && !me;
       tray.hidden = !trayOpen;
@@ -381,6 +397,7 @@ export function gameScreen(mode: GameMode): Screen {
       coinCount.textContent = gained ? `${wallet.coins} +${gained}` : String(wallet.coins);
       purse.setAttribute('aria-label', `${wallet.coins} coins, level ${levelFor(xp)}. Open the shop`);
       drawStrips(done);
+      drawClocks();
       levelLine.textContent = levelNote;
       levelLine.hidden = !levelNote;
       moves.hidden = !!pendingPromotion || waitingToStart || !moves.textContent;
@@ -413,6 +430,133 @@ export function gameScreen(mode: GameMode): Screen {
       );
     }
 
+    /** Explains the Freeze or Shield the other side just played, naming the piece it holds. */
+    function limitText(): string {
+      const limits = brawl?.limits;
+      const named = (square: string): string => {
+        const p = game.pieces().find((q) => q.square === square);
+        return p ? `${PIECE_NAMES[p.type]} on ${square}` : square;
+      };
+      if (limits?.frozen) return `Frozen: your ${named(limits.frozen)} cannot move this turn.`;
+      if (limits?.shielded) return `Shielded: the ${named(limits.shielded)} cannot be captured this turn.`;
+      return '';
+    }
+
+    const isPlayable = (state: Brawl, id: CardId): boolean => {
+      if (id === 'drain' && (!clock || clock.left[other(game.turn())] <= DRAIN_FLOOR)) return false;
+      const key = `${state.fen}|${id}|${turns.length}`;
+      if (!playable.has(key)) playable.set(key, canPlay(state, id, turns));
+      return playable.get(key)!;
+    };
+
+    /** The power buttons, or, once one is tapped, the panel that explains it. */
+    function renderCards(done: Ending | Result): void {
+      const state = brawl;
+      cardRow.hidden = cardHint.hidden = cardInfo.hidden = true;
+      if (!state) return;
+      const hand = state.hands[game.turn()];
+      const look = settings.pieces === 'classic' ? 'classic' : 'character';
+      if (card && !done) {
+        const info = CARDS[card.id];
+        const usable = isPlayable(state, card.id);
+        const steps = info.prompts.length;
+        const step = !usable
+          ? 'This power cannot be used in this position.'
+          : steps === 0
+            ? 'Using it takes your turn.'
+            : `${steps > 1 ? `Step ${card.picks.length + 1} of ${steps}: ` : ''}${info.prompts[card.picks.length] ?? ''} Glowing squares can be picked.`;
+        const cancel = el('button', { className: 'btn', type: 'button', textContent: usable ? 'Cancel' : 'Close' });
+        cancel.onclick = () => {
+          card = null;
+          render();
+        };
+        const buttons: HTMLElement[] = [cancel];
+        if (usable && steps === 0) {
+          const use = el('button', { className: 'btn primary', type: 'button', textContent: `Use ${info.name}` });
+          use.onclick = () => useNow();
+          buttons.unshift(use);
+        }
+        cardInfo.replaceChildren(
+          el('div', { className: 'cardhead' }, [powerDemo(card.id, look), el('div', {}, [el('strong', { textContent: info.name }), el('p', { textContent: info.about })])]),
+          el('p', { className: usable ? 'step' : 'step muted', textContent: step }),
+          el('div', { className: 'row' }, buttons),
+        );
+        cardInfo.hidden = false;
+        return;
+      }
+      cardRow.hidden = false;
+      if (hand.length === 0) {
+        cardRow.replaceChildren(el('p', { className: 'hint', textContent: 'No powers left.' }));
+        return;
+      }
+      cardRow.replaceChildren(
+        ...hand.map((id) => {
+          const b = el('button', { className: 'btn card', type: 'button', textContent: CARDS[id].name });
+          // A power that cannot be used now still opens, so the player can read what it does.
+          const usable = isPlayable(state, id);
+          if (!usable) b.classList.add('unusable');
+          b.disabled = busy || !!done || !!pendingPromotion || (!!online && !myTurn());
+          b.setAttribute('aria-label', `${CARDS[id].name}${usable ? '' : ', cannot be used now'}. ${CARDS[id].about}`);
+          b.onclick = () => pickCard(id);
+          return b;
+        }),
+      );
+      cardHint.hidden = !!done || played() > 3;
+    }
+
+    /** Shows over the board which power a side has just used, for a couple of seconds. */
+    function announce(side: Color, id: CardId): void {
+      window.clearTimeout(noticeTimer);
+      notice.replaceChildren(el('strong', { textContent: `${SIDE[side]} used ${CARDS[id].name}` }));
+      notice.hidden = false;
+      noticeTimer = window.setTimeout(() => (notice.hidden = true), 1800);
+    }
+
+    /** Moves the pieces from where they stood to where a power or a take-back put them. */
+    async function showChange(change: BoardChange, touched: string[]): Promise<void> {
+      const steps: Promise<void>[] = [];
+      for (const square of change.removed) {
+        const e = ents.get(square);
+        if (e) steps.push(scene.tween(220, (p) => (e.alpha = 1 - p)));
+      }
+      for (const { from, to } of change.moves) {
+        const e = ents.get(from);
+        if (!e) continue;
+        const x0 = e.x;
+        const y0 = e.y;
+        const dest = origin(to);
+        e.idle = false;
+        steps.push(
+          scene.tween(380, (p) => {
+            const q = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            e.x = x0 + (dest.x - x0) * q;
+            e.y = y0 + (dest.y - y0) * q;
+            e.z = Math.sin(p * Math.PI) * 8;
+          }),
+        );
+      }
+      for (const { square, type } of change.turned) {
+        const e = ents.get(square);
+        if (!e) continue;
+        scene.burst(e.x + 8, e.y + 8, 22, ['#f6c945', '#ffffff'], 60, 0.5);
+        e.type = type;
+        steps.push(scene.tween(300, (p) => (e.sy = 0.6 + 0.4 * p + Math.sin(p * Math.PI) * 0.2)));
+      }
+      for (const { square, color, type } of change.added) {
+        const o = origin(square);
+        const e = scene.add(ARMY_OF[color], type, o.x, o.y);
+        e.look = settings.pieces === 'classic' ? 'classic' : 'character';
+        scene.burst(o.x + 8, o.y + 8, 18, ['#4aa8ff', '#ffffff'], 55, 0.5);
+        steps.push(scene.tween(300, (p) => (e.sx = e.sy = p)));
+      }
+      for (const square of touched) {
+        const o = origin(square);
+        scene.burst(o.x + 8, o.y + 8, 18, ['#4aa8ff', '#ffffff', '#f6c945'], 55, 0.5);
+      }
+      await Promise.all(steps);
+      await scene.wait(touched.length && !change.moves.length && !change.added.length && !change.turned.length ? 450 : 150);
+    }
+
     async function walk(e: Ent, to: { x: number; y: number }): Promise<void> {
       const x0 = e.x;
       const y0 = e.y;
@@ -435,7 +579,8 @@ export function gameScreen(mode: GameMode): Screen {
       const x0 = e.x;
       const shell = CLASSIC_COLOURS[e.army];
       e.idle = false;
-      await scene.tween(420, (p) => {
+      // The rattle before the crack is only in the cinematic cut.
+      if (settings.animations === 'cinematic') await scene.tween(420, (p) => {
         const swing = Math.sin(p * Math.PI * 8) * p;
         e.x = x0 + Math.round(swing * 1.5);
         e.rot = swing * 0.14;
@@ -485,19 +630,19 @@ export function gameScreen(mode: GameMode): Screen {
       if (rook && m.rookTo) {
         await Promise.all([walk(mover, dest), walk(rook, origin(m.rookTo))]);
       } else if (victim) {
-        await zoom((mover.x + victim.x) / 2 + 8, (mover.y + victim.y) / 2 + 8, 2);
-        await Promise.all([breakOut(mover), breakOut(victim)]);
+        // Only the cinematic cut zooms in; quick battles play out on the board as it is.
+        const close = settings.animations === 'cinematic';
+        await Promise.all([close ? zoom((mover.x + victim.x) / 2 + 8, (mover.y + victim.y) / 2 + 8, 2) : Promise.resolve(), breakOut(mover), breakOut(victim)]);
         const mine = usableAttacks(wallet, mover.army, mover.type, ATTACKS[mover.army][mover.type].length);
         await duel(scene, mover, victim, dest, mine[Math.floor(Math.random() * mine.length)]);
-        await shellUp(mover);
-        await zoom(BOARD / 2, BOARD / 2, 1);
+        await Promise.all([shellUp(mover), close ? zoom(BOARD / 2, BOARD / 2, 1) : Promise.resolve()]);
       } else {
         await walk(mover, dest);
       }
       if (m.promotion) {
         scene.burst(dest.x + 8, dest.y + 8, 22, ['#f6c945', '#ffffff'], 60, 0.5);
         mover.type = m.promotion;
-        await scene.wait(350);
+        await scene.wait(250);
       }
     }
 
@@ -578,12 +723,14 @@ export function gameScreen(mode: GameMode): Screen {
       targets = [];
       pendingPromotion = null;
       lastMove = { from: done.from, to: done.to };
+      cardMarks = [];
       busy = true;
-      scene.speed = settings.animations === 'quick' ? 1.8 : 1;
+      scene.speed = PACE[settings.animations];
       // The side that just moved is the one not on turn now. A player is paid for their own captures.
       const fresh = played() > paidPly;
       paidPly = Math.max(paidPly, played());
       levelNote = '';
+      if (fresh && clock && control) clock.left[done.color] += control.increment;
       if (fresh && done.capturedSquare && (!me || game.turn() !== me)) {
         pay(REWARDS.capture);
         learn(XP.capture);
@@ -595,17 +742,36 @@ export function gameScreen(mode: GameMode): Screen {
         after?.();
         const ended = over();
         if (bot && fresh && done.captured && 'qr'.includes(done.captured)) botSays(game.turn() === bot.side ? (done.captured === 'q' ? 'wow' : 'nice') : 'thanks');
-        if (ended && !endPaid) {
-          endPaid = true;
-          botSays('gg');
-          const summary = { ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null };
-          pay(gameReward(summary));
-          learn(gameXp(summary));
-        }
+        if (ended) rewardEnd();
         render();
         playQueued();
         think();
       });
+    }
+
+    /** A flag falls: the other side wins, unless it has only its king left, which is a draw. */
+    function outOfTime(side: Color): void {
+      const winner = other(side);
+      timeUp = game.pieces().some((p) => p.color === winner && p.type !== 'k') ? { kind: 'timeout', winner } : { kind: 'draw', reason: 'material' };
+      thinking++;
+      selected = null;
+      targets = [];
+      card = null;
+      pendingPromotion = null;
+      store();
+      rewardEnd();
+      render();
+    }
+
+    /** Pays coins and experience once a game has ended, once only. */
+    function rewardEnd(): void {
+      const ended = over();
+      if (!ended || endPaid) return;
+      endPaid = true;
+      botSays('gg');
+      const summary = { ...(level ? { computerLevel: level.id } : {}), online: !!online, won: me && 'winner' in ended ? ended.winner === me : null };
+      pay(gameReward(summary));
+      learn(gameXp(summary));
     }
 
     /** Asks the computer for its move when it is its turn. A newer request, undo or restart cancels an older one. */
@@ -614,7 +780,7 @@ export function gameScreen(mode: GameMode): Screen {
       const ticket = ++thinking;
       engine ??= browserEngine();
       // A short pause so the reply does not land the instant the player lets go.
-      const pause = new Promise((resolve) => window.setTimeout(resolve, 450));
+      const pause = new Promise((resolve) => window.setTimeout(resolve, 200));
       void Promise.all([engine.bestMove(game.engineHistory(), game.engineMoves(), level), pause]).then(([move]) => {
         if (ticket !== thinking || !move) return;
         const done = game.move(move.from, move.to, move.promotion);
@@ -654,44 +820,61 @@ export function gameScreen(mode: GameMode): Screen {
       show(done);
     }
 
-    /** Puts the board where a card left it, with a puff on each square the card touched. */
-    function afterCard(next: Brawl, touched: string[]): void {
+    /** Puts the board where a card left it, moving the pieces there so both players can follow what the power did. */
+    function afterCard(next: Brawl, used: CardId, touched: string[]): void {
+      const side = game.turn();
+      const change = boardChange(brawl?.fen ?? next.fen, next.fen);
+      if (clock && control) {
+        clock.left[side] += control.increment;
+        if (used === 'boost') clock.left[side] += timeSwing(control);
+        if (used === 'drain') {
+          const theirs = clock.left[other(side)];
+          clock.left[other(side)] = Math.max(Math.min(theirs, DRAIN_FLOOR), theirs - timeSwing(control));
+        }
+      }
       brawl = next;
       game = Game.fromFen(next.fen, next.limits);
       card = null;
       selected = null;
       targets = [];
       lastMove = null;
+      cardMarks = [...new Set([...touched, ...change.moves.flatMap((m) => [m.from, m.to]), ...change.turned.map((t) => t.square), ...change.added.map((a) => a.square)])];
       store();
       busy = true;
-      sync();
+      announce(side, used);
       render();
+      scene.speed = PACE[settings.animations];
       void scene.run(async () => {
-        for (const square of touched) {
-          const o = origin(square);
-          scene.burst(o.x + 8, o.y + 8, 18, ['#4aa8ff', '#ffffff', '#f6c945'], 55, 0.5);
-        }
-        await scene.wait(settings.animations === 'off' ? 1 : 450);
+        if (settings.animations !== 'off') await showChange(change, touched);
         settle();
         render();
       });
     }
 
+    /** Plays a power that needs no squares: Second wind or a clock power. */
+    function useNow(): void {
+      if (!brawl || !card || busy || over()) return;
+      if (card.id !== 'wind') {
+        const used = card.id;
+        const next = playCard(brawl, used, []);
+        if (!next) return;
+        turns = [...turns, brawl].slice(-2);
+        levelNote = '';
+        learn(XP.powerPlayed);
+        afterCard(next, used, []);
+        return;
+      }
+      const back = rewind(brawl, turns);
+      if (!back) return;
+      turns = back.turns;
+      afterCard(back.state, 'wind', []);
+    }
+
     function pickCard(id: CardId): void {
       if (!brawl || busy || over()) return;
-      if (card?.id === id) {
-        card = null;
-      } else if (id === 'wind') {
-        const back = rewind(brawl, turns);
-        if (!back) return;
-        turns = back.turns;
-        afterCard(back.state, []);
-        return;
-      } else {
-        selected = null;
-        targets = [];
-        card = { id, picks: [], options: options(brawl, id, []) };
-      }
+      selected = null;
+      targets = [];
+      card = card?.id === id ? null : { id, picks: [], options: CARDS[id].prompts.length && isPlayable(brawl, id) ? options(brawl, id, []) : [] };
       render();
     }
 
@@ -708,7 +891,8 @@ export function gameScreen(mode: GameMode): Screen {
         render();
         return;
       }
-      const next = playCard(brawl, card.id, picks);
+      const used = card.id;
+      const next = playCard(brawl, used, picks);
       if (!next) {
         card = null;
         render();
@@ -717,7 +901,7 @@ export function gameScreen(mode: GameMode): Screen {
       turns = [...turns, brawl].slice(-2);
       levelNote = '';
       learn(XP.powerPlayed);
-      afterCard(next, picks);
+      afterCard(next, used, picks);
     }
 
     /** Shows the next move the room sent, one at a time so battles never overlap. */
@@ -815,15 +999,72 @@ export function gameScreen(mode: GameMode): Screen {
       render();
     }
 
-    canvas.addEventListener('pointerdown', (ev) => {
+    /** Where a pointer is, in world pixels and as a board square. The camera is at rest whenever a piece can be dragged. */
+    const pointAt = (ev: PointerEvent): { x: number; y: number; square: string | null } => {
       const b = canvas.getBoundingClientRect();
-      const col = Math.floor(((ev.clientX - b.left) / b.width) * 8);
-      const row = Math.floor(((ev.clientY - b.top) / b.height) * 8);
-      if (col < 0 || col > 7 || row < 0 || row > 7) return;
+      const x = ((ev.clientX - b.left) / b.width) * BOARD;
+      const y = ((ev.clientY - b.top) / b.height) * BOARD;
+      const col = Math.floor(x / SQUARE);
+      const row = Math.floor(y / SQUARE);
+      if (col < 0 || col > 7 || row < 0 || row > 7) return { x, y, square: null };
       const file = me === 'b' ? 7 - col : col;
       const rank = me === 'b' ? row + 1 : 8 - row;
-      tap(String.fromCharCode(97 + file) + rank);
+      return { x, y, square: String.fromCharCode(97 + file) + rank };
+    };
+    // A piece can be tapped then its square tapped, or dragged straight there.
+    let drag: { from: string; ent: Ent; x: number; y: number; moved: boolean; wasSelected: boolean } | null = null;
+    canvas.addEventListener('pointerdown', (ev) => {
+      const at = pointAt(ev);
+      if (!at.square) return;
+      const ent = ents.get(at.square);
+      const own = !busy && !card && !pendingPromotion && !over() && myTurn() && game.pieces().some((p) => p.square === at.square && p.color === game.turn());
+      if (own && ent) {
+        const wasSelected = selected === at.square;
+        drag = { from: at.square, ent, x: at.x, y: at.y, moved: false, wasSelected };
+        canvas.setPointerCapture(ev.pointerId);
+        if (!wasSelected) tap(at.square);
+        return;
+      }
+      tap(at.square);
     });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!drag || busy) return;
+      const at = pointAt(ev);
+      if (!drag.moved && Math.hypot(at.x - drag.x, at.y - drag.y) < 4) return;
+      drag.moved = true;
+      drag.ent.x = Math.round(at.x - 8);
+      drag.ent.y = Math.round(at.y - 12);
+      drag.ent.z = 2;
+    });
+    const endDrag = (ev: PointerEvent): void => {
+      const d = drag;
+      drag = null;
+      if (!d || busy) return;
+      const at = pointAt(ev);
+      d.ent.z = 0;
+      if (!d.moved) {
+        // A plain tap on the piece that was already picked puts it down.
+        if (d.wasSelected) tap(d.from);
+        return;
+      }
+      const target = at.square && at.square !== d.from ? targets.find((t) => t.to === at.square) : undefined;
+      if (at.square && target) {
+        // A battle starts from the attacker's own square, so it can walk up to its foe.
+        if (target.capture) {
+          const o = origin(d.from);
+          d.ent.x = o.x;
+          d.ent.y = o.y;
+        }
+        tap(at.square);
+        return;
+      }
+      // Dropped somewhere it cannot go: back to its square, still picked.
+      const o = origin(d.from);
+      d.ent.x = o.x;
+      d.ent.y = o.y;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
     undoButton.onclick = () => {
       if (busy || !game.undo()) return;
       // Against the computer, take back its reply as well so it is the player's turn again.
@@ -833,6 +1074,7 @@ export function gameScreen(mode: GameMode): Screen {
       selected = null;
       targets = [];
       lastMove = pendingPromotion = null;
+      cardMarks = [];
       sync();
       render();
       think();
@@ -888,7 +1130,7 @@ export function gameScreen(mode: GameMode): Screen {
       }
       if (busy) return;
       // Mid-game, a second tap is needed so a stray touch cannot wipe the game.
-      if (!game.outcome() && played() > 0 && !restartArmed) {
+      if (!over() && played() > 0 && !restartArmed) {
         restartArmed = window.setTimeout(() => {
           restartArmed = 0;
           render();
@@ -899,7 +1141,11 @@ export function gameScreen(mode: GameMode): Screen {
       window.clearTimeout(restartArmed);
       restartArmed = 0;
       thinking++;
-      brawl = brawl ? deal(Math.random, unlockedPowers(loadXp())) : null;
+      brawl = brawl ? deal(Math.random, unlockedPowers(loadXp()), !!control) : null;
+      clock = control ? startClock(control) : null;
+      timeUp = null;
+      endPaid = false;
+      paidPly = 0;
       turns = [];
       card = null;
       game = brawl ? Game.fromFen(brawl.fen) : new Game();
@@ -907,6 +1153,7 @@ export function gameScreen(mode: GameMode): Screen {
       selected = null;
       targets = [];
       lastMove = pendingPromotion = null;
+      cardMarks = [];
       sheet.hidden = true;
       sync();
       render();
@@ -925,6 +1172,24 @@ export function gameScreen(mode: GameMode): Screen {
     const stop = startLoop(scene, ctx, () => scale);
     // The claim button appears once the opponent has been away long enough, so look again now and then.
     const tick = online ? window.setInterval(render, 5000) : 0;
+    let lastTick = performance.now();
+    const clockTimer = clock
+      ? window.setInterval(() => {
+          const now = performance.now();
+          const spent = now - lastTick;
+          lastTick = now;
+          // The clock waits for the first move, and stands still while a battle or a power plays out.
+          if (!clock || busy || over() || played() === 0) return;
+          const side = game.turn();
+          clock.left[side] = Math.max(0, clock.left[side] - spent);
+          if (clock.left[side] === 0) outOfTime(side);
+          drawClocks();
+        }, 100)
+      : 0;
+    const saveOnLeave = (): void => {
+      if (clock) store();
+    };
+    window.addEventListener('pagehide', saveOnLeave);
     if (online) {
       conn = joinRoom(online.code, receive, (up) => {
         connected = up;
@@ -935,6 +1200,9 @@ export function gameScreen(mode: GameMode): Screen {
       stop();
       conn?.close();
       window.clearInterval(tick);
+      window.clearInterval(clockTimer);
+      window.removeEventListener('pagehide', saveOnLeave);
+      saveOnLeave();
       thinking++;
       engine?.dispose();
       window.clearTimeout(restartArmed);

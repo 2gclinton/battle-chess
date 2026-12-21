@@ -25,9 +25,9 @@ describe('experience and levels', () => {
   it('unlocks powers only by passing their level', () => {
     expect(unlockedPowers(99)).not.toContain('freeze');
     expect(unlockedPowers(100)).toContain('freeze');
-    expect(newPowers(90, 110)).toEqual(['freeze']);
+    expect(newPowers(90, 110)).toEqual(['freeze', 'boost']);
     expect(newPowers(110, 120)).toEqual([]);
-    expect(newPowers(0, xpForLevel(4))).toEqual(['freeze', 'fortify', 'swap']);
+    expect(newPowers(0, xpForLevel(4))).toEqual(['freeze', 'boost', 'fortify', 'drain', 'swap']);
   });
 
   it('pays more experience for harder wins and the same for any finished game', () => {

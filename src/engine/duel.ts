@@ -255,11 +255,9 @@ export async function duel(sc: Scene, attacker: Ent, victim: Ent, finish?: { x: 
   await DEFEAT[victim.army](sc, victim);
   victim.alpha = 0;
 
-  for (let i = 0; i < 2; i++) {
-    await sc.tween(230, (p) => {
-      attacker.z = Math.sin(p * Math.PI) * 5;
-    });
-  }
+  await sc.tween(230, (p) => {
+    attacker.z = Math.sin(p * Math.PI) * 5;
+  });
   const endX = finish?.x ?? targetX;
   const endY = finish?.y ?? targetY;
   const mx = attacker.x;

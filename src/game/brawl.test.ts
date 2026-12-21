@@ -171,4 +171,14 @@ describe('brawl cards', () => {
       expect(one('4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', 'leap', ['e2', 'f4'])).toBeNull();
     });
   });
+
+  it('deals and plays the clock powers only in games with a clock', () => {
+    for (let i = 0; i < 20; i++) expect(Object.values(deal(Math.random).hands).flat().some((id) => id === 'boost' || id === 'drain')).toBe(false);
+    const untimed = state(START, ['boost', 'drain', 'shield']);
+    expect(playCard(untimed, 'boost', [])).toBeNull();
+    const timed = playCard({ ...untimed, timed: true }, 'boost', [])!;
+    expect(timed.fen.split(' ')[1]).toBe('b');
+    expect(timed.timed).toBe(true);
+    expect(timed.hands.w).not.toContain('boost');
+  });
 });

@@ -1,7 +1,8 @@
+import { controlById, TIME_CONTROLS } from '../game/clock';
 import { drawSquares, squareOrigin } from '../engine/board';
 import { Scene } from '../engine/scene';
 import type { PieceType } from '../engine/sprites';
-import { loadGame, loadOnlineCode } from '../game/save';
+import { loadClockChoice, loadGame, loadOnlineCode, saveClockChoice } from '../game/save';
 import { loadWallet } from '../game/wallet';
 import { levelProgress, loadXp } from '../game/progress';
 import { nickname } from '../game/names';
@@ -88,7 +89,8 @@ export const home: Screen = (root, go) => {
   const battle = el('button', { className: 'battle', type: 'button' }, [el('span', { className: 'big', textContent: 'Battle!' }), battleSub]);
   const modeBtn = el('button', { className: 'modebtn', type: 'button' });
   const showMode = (): void => {
-    battleSub.textContent = mode.name;
+    const timed = mode.id !== 'online' ? controlById(loadClockChoice()) : null;
+    battleSub.textContent = timed ? `${mode.name} · ${timed.short}` : mode.name;
     modeBtn.replaceChildren(mode.icon(), el('span', { textContent: 'Mode' }));
     modeBtn.setAttribute('aria-label', `Game mode: ${mode.name}. Change mode`);
   };
@@ -104,6 +106,28 @@ export const home: Screen = (root, go) => {
   sheet.onclick = (e) => {
     if (e.target === sheet) closeSheet();
   };
+  /** Bullet, blitz or rapid, or no clock. Applies to new games against the computer, pass and play and Brawl. */
+  const clockRow = (): HTMLElement => {
+    const row = el('div', { className: 'clockrow' });
+    const draw = (): void => {
+      const chosen = loadClockChoice();
+      row.replaceChildren(
+        ...TIME_CONTROLS.map((t) => {
+          const b = el('button', { className: 'btn', type: 'button', textContent: t.short });
+          b.setAttribute('aria-pressed', String(t.id === chosen));
+          b.setAttribute('aria-label', t.name);
+          b.onclick = () => {
+            saveClockChoice(t.id);
+            showMode();
+            draw();
+          };
+          return b;
+        }),
+      );
+    };
+    draw();
+    return row;
+  };
   const openSheet = (): void => {
     const list = el('div', { className: 'sheet-body' }, [
       el('p', { className: 'label', textContent: 'CHOOSE A MODE' }),
@@ -118,6 +142,8 @@ export const home: Screen = (root, go) => {
         };
         return b;
       }),
+      el('p', { className: 'label', textContent: 'CLOCK (GAMES ON THIS PHONE)' }),
+      clockRow(),
     ]);
     sheet.replaceChildren(list);
     sheet.hidden = false;
