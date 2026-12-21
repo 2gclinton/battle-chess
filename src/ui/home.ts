@@ -81,7 +81,7 @@ export const home: Screen = (root, go) => {
   player.setAttribute('aria-label', `${nickname(me.adj, me.animal)}, level ${xp.level}, ${xp.into} of ${xp.span} XP to the next level`);
   const purse = el('button', { className: 'pill', type: 'button' }, [pixelIcon('coin'), String(coins)]);
   purse.setAttribute('aria-label', `${coins} coins. Open the shop`);
-  purse.onclick = () => go('gallery');
+  purse.onclick = () => go('store');
 
   // One big Battle button, with the mode shown on it and a picker beside it.
   let mode = loadMode();

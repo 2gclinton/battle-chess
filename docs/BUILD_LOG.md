@@ -82,3 +82,12 @@ These needed Greg, because each changes what the game is or costs money.
 ## Earlier work
 
 Milestone 0 (proof of concept), playable chess, online play by invite link and open matching, the computer opponent, Brawl mode and the classic piece style are described in the pull requests numbered 1 to 6.
+
+## Shop with upgrades, deals and coin packs (2026-12-21)
+
+Greg asked for "a store for upgrades like clash royale has and a way to buy extra coins".
+
+- New Shop screen (`src/ui/store.ts`, rules in `src/game/store.ts`), opened from the Shop tab and the coin pill. Sections: free daily gift (20 coins, +5 per day in a row, up to 50), three daily deals (50%, 30%, 30% off, picked from locked items, change at local midnight), piece upgrades (each piece's level = attacks unlocked, 1 to 4; Upgrade buys the next attack), three rotating bundles (25% off whatever is still locked in a group), and coin packs.
+- Every coin purchase asks to confirm first. No random or mystery boxes, on purpose: prices are always shown up front, which matters for children.
+- The old attack viewer stays as "Watch every attack and skin" from the shop.
+- Coin packs (`src/game/coinPacks.ts`) show "Soon" until a payment service exists (`VITE_PAYMENTS_URL` at build time). With it set, a grown-up check (a subtraction written in words) comes before going to `<url>/checkout?pack=<id>`. The payment server itself is not built yet: it waits on Greg's choice of approach.

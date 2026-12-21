@@ -139,7 +139,7 @@ export function gameScreen(mode: GameMode): Screen {
     const turn = el('p', { className: 'title' });
     const coinCount = el('span');
     const purse = el('button', { className: 'pill', type: 'button' }, [pixelIcon('coin'), coinCount]);
-    purse.onclick = () => go('gallery');
+    purse.onclick = () => go('store');
     const gear = el('button', { className: 'btn icon gear', type: 'button', textContent: '⚙' });
     gear.setAttribute('aria-label', 'Game settings');
     gear.setAttribute('aria-haspopup', 'dialog');

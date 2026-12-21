@@ -170,3 +170,54 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 /* Clock choice in the mode sheet. */
 .clockrow { display: flex; gap: 6px; }
 .sheet-body .clockrow .btn { flex: 1 1 0; min-height: 44px; font-size: 14px; padding: 0 2px; }
+
+/* Shop */
+.store { display: flex; flex-direction: column; gap: 18px; }
+.shelf { display: flex; flex-direction: column; gap: 10px; }
+.shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.shelf-head h2 { margin: 0; font-family: 'Press Start 2P', monospace; font-size: 13px; color: var(--gold); }
+.shelf-head span { font-size: 14px; color: var(--muted); }
+.cost { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; white-space: nowrap; }
+.cost .picon { width: 18px; height: 18px; }
+.prices { display: inline-flex; align-items: center; gap: 6px; }
+.prices s { font-size: 13px; color: var(--muted); }
+.gift { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 2px solid var(--gold); background: var(--panel); }
+.gift > .picon { width: 40px; height: 40px; }
+.gift-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.gift-text small { font-size: 13px; color: var(--muted); }
+.gift .btn { flex: none; min-height: 48px; padding: 0 12px; font-size: 16px; }
+.deals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.deal { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 4px 8px; border-radius: 8px; border: 2px solid #4aa8ff; background: var(--panel); text-align: center; min-width: 0; }
+.deal canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.deal strong { font-size: 14px; line-height: 1.15; overflow-wrap: anywhere; }
+.deal small { font-size: 12px; color: var(--muted); line-height: 1.15; }
+.deal .cost, .deal .prices { margin-top: auto; color: var(--gold); }
+.deal .off { position: absolute; top: -9px; right: -4px; padding: 2px 6px; border-radius: 4px; background: #dc4a3f; color: #fff; font-size: 12px; font-weight: 600; }
+.deal.sold { opacity: 0.5; border-style: dashed; }
+.deal.pack { border-color: var(--gold); }
+.deal.pack strong { font-size: 18px; color: var(--gold); }
+.cost.money { padding: 3px 10px; border-radius: 4px; background: #4fae56; color: #fff; }
+.deal:disabled .cost.money { background: var(--button); color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 6px; border-radius: 8px; border: 2px solid var(--line); background: var(--panel); }
+.card canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.card strong { font-size: 15px; }
+.card .lv { position: absolute; top: 4px; left: 4px; padding: 1px 4px; border-radius: 3px; background: #3f74e0; color: #fff; font-family: 'Press Start 2P', monospace; font-size: 8px; line-height: 14px; }
+.pips { display: flex; gap: 3px; }
+.pips i { width: 14px; height: 6px; border-radius: 2px; background: var(--button); }
+.pips i.on { background: var(--gold); }
+.btn.up { flex: none; width: 100%; min-height: 40px; padding: 0 2px; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 2px; border-color: var(--gold); }
+.btn.up .cost { color: var(--gold); }
+.btn.up.max { border-color: var(--line); color: var(--muted); }
+.bundles { display: flex; flex-direction: column; gap: 6px; }
+.bundle { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 12px; border-radius: 8px; border: 2px solid var(--line); background: var(--panel); }
+.bundle canvas { width: 32px; height: 32px; image-rendering: pixelated; flex: none; }
+.bundle .prices { color: var(--gold); }
+.hint.fine { margin: 0; font-size: 13px; }
+.hint.warn { color: #ff8a7a; margin: 0; }
+.sheet-title { margin: 0; font-size: 20px; font-weight: 600; color: var(--gold); }
+.code.answer { flex: none; letter-spacing: 2px; }
+.btn.primary .cost .picon { width: 20px; height: 20px; }
+.toast { position: fixed; left: 50%; bottom: 84px; z-index: 6; transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 8px; border: 2px solid #14142a; background: var(--gold); color: #14142a; font-weight: 600; animation: pop 0.18s ease-out; }
+.toast[hidden] { display: none; }
+.sheet-body .row .btn { flex: 1 1 0; }
