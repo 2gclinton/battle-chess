@@ -28,7 +28,7 @@ button { font: inherit; color: var(--ink); cursor: pointer; }
 .pick[aria-pressed='true'] { background: var(--gold); border-color: #ffffff; }
 .pick canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .picks { display: flex; gap: 6px; flex-wrap: wrap; }
-.status { margin: auto 0 0; text-align: center; font-size: 15px; color: var(--muted); }
+.status { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
 :focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 .bar { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 h1.small { font-size: 15px; text-align: left; text-shadow: none; }
@@ -82,3 +82,56 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .power-list .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
 .power-list .tag { color: var(--gold); white-space: nowrap; }
 .power-list p { margin: 4px 0 0; font-size: 15px; }
+/* Home: player bar, Battle button, mode sheet and tab bar. */
+.picon { image-rendering: pixelated; width: 24px; height: 24px; flex: none; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.player { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.avatar { position: relative; width: 48px; height: 48px; flex: none; border-radius: 6px; border: 2px solid var(--gold); background: var(--panel); display: flex; align-items: center; justify-content: center; }
+.avatar canvas { width: 36px; height: 36px; image-rendering: pixelated; }
+.avatar .lvl { position: absolute; right: -8px; bottom: -8px; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 4px; border: 2px solid #14142a; background: #3f74e0; color: #fff; font-family: 'Press Start 2P', monospace; font-size: 9px; line-height: 18px; text-align: center; }
+.player .who { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.player .name { margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xpbar.thin { width: 120px; height: 10px; border-radius: 5px; }
+.pill { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 8px; border-radius: 20px; border: 2px solid var(--line); background: var(--panel); color: var(--gold); font-weight: 600; font-size: 18px; }
+.pill .picon { width: 20px; height: 20px; }
+#app:has(.tabs) { padding-bottom: 96px; }
+.battlerow { margin-top: auto; display: flex; gap: 10px; align-items: stretch; }
+.battle { flex: 1; min-height: 92px; border: 3px solid #14142a; border-radius: 10px; background: linear-gradient(#ffd95a, var(--gold) 55%, #e0a93a); color: #14142a; box-shadow: 0 6px 0 var(--gold-shade), inset 0 3px 0 #fff3b0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.battle:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--gold-shade), inset 0 3px 0 #fff3b0; }
+.battle .big { font-family: 'Press Start 2P', monospace; font-size: 26px; text-shadow: 2px 2px 0 #fff3b0; }
+.battle .sub { font-size: 16px; font-weight: 600; }
+.modebtn { width: 84px; flex: none; border-radius: 10px; border: 3px solid #4aa8ff; background: var(--button); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 600; }
+.modebtn canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.btn.resume { flex: none; min-height: 52px; border-color: var(--gold); color: var(--gold); }
+.sheet { position: fixed; inset: 0; z-index: 10; background: rgb(8 9 20 / 0.7); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-body { width: 100%; max-width: 430px; padding: 18px 19px calc(18px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; background: var(--bg); border-top: 3px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.mode { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 14px; border-radius: 8px; border: 2px solid var(--line); background: var(--button); text-align: left; }
+.mode[aria-pressed='true'] { border-color: var(--gold); background: #3a3560; }
+.mode canvas { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
+.mode span { display: flex; flex-direction: column; gap: 2px; }
+.mode strong { font-size: 18px; }
+.mode small { font-size: 14px; color: var(--muted); }
+.tabs { position: fixed; left: 50%; bottom: 0; z-index: 5; transform: translateX(-50%); width: 100%; max-width: 430px; display: flex; padding: 0 0 env(safe-area-inset-bottom); background: var(--panel); border-top: 3px solid var(--line); }
+.tab { flex: 1; min-height: 66px; border: 0; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
+.tab .picon { width: 28px; height: 28px; }
+.tab[aria-current='page'] { background: var(--button); color: var(--gold); box-shadow: inset 0 3px 0 var(--gold); }
+/* Game screen: compact header, player strips, settings sheet. */
+#app:has(.strip) { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.title { margin: 0; flex: 1; min-width: 0; font-size: 18px; font-weight: 600; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn.gear { font-size: 24px; }
+.strip { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 3px 8px 3px 4px; border-radius: 6px; border: 2px solid transparent; background: var(--panel); }
+.strip.active { border-color: var(--gold); }
+.strip .badge { width: 32px; height: 32px; flex: none; border-radius: 4px; background: var(--button); display: flex; align-items: center; justify-content: center; }
+.strip .badge canvas { width: 28px; height: 28px; image-rendering: pixelated; }
+.strip .side { display: flex; flex-direction: column; line-height: 1.1; flex: none; }
+.strip .side strong { font-size: 15px; }
+.strip .side small { font-size: 12px; color: var(--muted); }
+.strip .taken { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; row-gap: 0; }
+.strip .taken canvas { width: 16px; height: 16px; margin-right: -3px; image-rendering: pixelated; }
+.strip .lead { margin-left: 6px; font-size: 13px; color: var(--muted); }
+.strip .tomove { flex: none; padding: 3px 6px; border-radius: 4px; background: var(--gold); color: #14142a; font-size: 12px; font-weight: 600; }
+.sheet-body .btn { flex: none; min-height: 52px; }
+.strip .taken:not(:empty) { flex: 0 1 auto; padding: 2px 6px 2px 3px; border-radius: 4px; background: #d8c79a; }
+.strip .taken:not(:empty) .lead { color: #14142a; }
+.strip .tomove { margin-left: auto; }
+.picks.centre[hidden], .caption[hidden], .moves[hidden] { display: none; }

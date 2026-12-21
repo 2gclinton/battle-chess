@@ -1,4 +1,4 @@
-# Bonkmate
+# Bonkmate!
 
 A chess game for the browser in which every capture plays out as a short top-down pixel art duel. It installs to a phone, tablet or laptop and plays with no network.
 

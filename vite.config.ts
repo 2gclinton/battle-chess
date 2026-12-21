@@ -11,9 +11,9 @@ export default defineConfig({
       // The chess engine is about 1.9 MB, close to the default 2 MB limit for offline storage, so the limit is raised.
       workbox: { globPatterns: ['**/*.{js,css,html,png,woff,woff2,wasm}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
       manifest: {
-        name: 'Bonkmate',
-        short_name: 'Bonkmate',
-        description: 'Chess where every capture is a pixel art fight. Plays with no network.',
+        name: 'Bonkmate!',
+        short_name: 'Bonkmate!',
+        description: 'Superpowered checkmate. Chess where every capture is a pixel art fight. Plays with no network.',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#151729',
