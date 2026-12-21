@@ -170,6 +170,13 @@ export const home: Screen = (root, go) => {
     resume.push(b);
   }
   const status = el('p', { className: 'status', id: 'offline-status', textContent: document.documentElement.dataset.offline ?? '' });
+  // The website pages sit beside the game, so these links work on bonkmate.com and on the GitHub Pages copy.
+  const siteLinks = el(
+    'nav',
+    { className: 'sitelinks' },
+    [['About', 'about/'], ['Help', 'support/'], ['Privacy', 'privacy/'], ['Terms', 'terms/']].map(([text, path]) => el('a', { href: `${import.meta.env.BASE_URL}${path}`, textContent: text })),
+  );
+  siteLinks.setAttribute('aria-label', 'About Bonkmate');
 
   root.replaceChildren(
     el('header', { className: 'topbar' }, [player, purse]),
@@ -179,6 +186,7 @@ export const home: Screen = (root, go) => {
     ...resume,
     el('div', { className: 'battlerow' }, [battle, modeBtn]),
     status,
+    siteLinks,
     navBar('home', go),
     sheet,
   );

@@ -138,7 +138,14 @@ export const store: Screen = (root, go) => {
       }
       then();
     };
-    showSheet('Grown-ups only', el('p', { className: 'hint', textContent: `${intro} To carry on, answer this:` }), el('p', { className: 'caption', textContent: q.question }), input, wrong, el('div', { className: 'row' }, [cancel, next]));
+    const terms = el('p', { className: 'hint fine' }, [
+      'Buying means you agree to the ',
+      el('a', { href: `${import.meta.env.BASE_URL}terms/`, target: '_blank', textContent: 'terms' }),
+      ' and ',
+      el('a', { href: `${import.meta.env.BASE_URL}privacy/`, target: '_blank', textContent: 'privacy policy' }),
+      '.',
+    ]);
+    showSheet('Grown-ups only', el('p', { className: 'hint', textContent: `${intro} To carry on, answer this:` }), el('p', { className: 'caption', textContent: q.question }), input, wrong, el('div', { className: 'row' }, [cancel, next]), terms);
     input.focus();
   }
 
