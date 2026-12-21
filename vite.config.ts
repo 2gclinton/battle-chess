@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Bonkmate!',
         short_name: 'Bonkmate!',
-        description: 'Superpowered checkmate. Chess where every capture is a pixel art fight. Plays with no network.',
+        description: 'Superpowered bonkmate. Chess where every capture is a pixel art fight. Plays with no network.',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#151729',
