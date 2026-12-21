@@ -4,6 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // GitHub Pages serves the site from /battle-chess/. Vercel (bonkmate.com) serves it from the root and sets VERCEL=1 in its builds.
 export default defineConfig({
   base: process.env.VERCEL ? '/' : '/battle-chess/',
+  // Friends and clans live in bonkmate.com/api, so only the Vercel build turns them on.
+  define: process.env.VERCEL || process.env.VITE_SOCIAL_API ? { 'import.meta.env.VITE_SOCIAL_API': JSON.stringify('1') } : {},
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

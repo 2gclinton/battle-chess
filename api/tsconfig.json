@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": [".", "../src/game/coinPackData.ts", "../src/game/accountSync.ts"]
+  "include": [".", "../src/game/coinPackData.ts", "../src/game/accountSync.ts", "../src/game/names.ts", "../src/game/social.ts"]
 }

@@ -3,7 +3,7 @@ import { ONLINE_URL } from '../online/connection';
 import { el, type Route } from './dom';
 import { pixelIcon, type IconName } from './icons';
 
-type Tab = 'store' | 'powers' | 'home' | 'ranks';
+type Tab = 'store' | 'powers' | 'home' | 'friends' | 'ranks';
 
 /** The tab bar along the bottom of the menu screens. */
 export function navBar(current: Tab, go: (to: Route) => void): HTMLElement {
@@ -11,6 +11,7 @@ export function navBar(current: Tab, go: (to: Route) => void): HTMLElement {
     ['store', 'Shop', 'chest'],
     ['home', 'Battle', 'sword'],
     ['powers', `Powers · Lv ${levelFor(loadXp())}`, 'book'],
+    ['friends', 'Friends', 'friends'],
     ...(ONLINE_URL ? ([['ranks', 'Ranks', 'trophy']] as Array<[Tab, string, IconName]>) : []),
   ];
   const nav = el(
@@ -20,7 +21,7 @@ export function navBar(current: Tab, go: (to: Route) => void): HTMLElement {
       const b = el('button', { className: 'tab', type: 'button' }, [pixelIcon(icon), el('span', { textContent: label })]);
       if (id === current) b.setAttribute('aria-current', 'page');
       b.onclick = () => {
-        if (id !== current) go(id);
+        if (id !== current) go(id === 'friends' ? 'social:friends' : id);
       };
       return b;
     }),

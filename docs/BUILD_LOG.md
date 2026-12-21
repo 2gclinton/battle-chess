@@ -111,3 +111,15 @@ Greg: "Yes switch to clerk." Clerk replaces the Neon emailed-code sign-in (Clerk
 - Server: `api/_lib.ts` checks Clerk session tokens with `@clerk/backend` (`CLERK_SECRET_KEY`).
 - The Neon database (players, purchases) is unchanged. Neon Auth is no longer used.
 - Vercel settings needed: `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (plus `STRIPE_SECRET_KEY`).
+
+## Profile, friends and clans (2026-12-21)
+
+Greg: "I can't see my profile. I'll want friends and clans as well." The profile was the Ranks tab, which stays hidden until the Cloudflare online service is deployed.
+
+- Profile: tap the player bar on the home screen. Shows name, level, XP, coins and powers; the name is changed with two word pickers. Works offline on every build.
+- Friends and clans run on bonkmate.com's own API (Vercel + Neon), so they do not wait for Cloudflare. One route, `api/social.ts`; logic in `api/_social.ts`, tested against an in-memory Postgres (`api/social.test.ts`). Tables `profiles`, `friendships`, `clans` are created by the function on first use.
+- No sign-up: the phone's existing random id and secret (`src/online/profile.ts`); the server stores a hash of the secret. Other players are known only by a 6-character friend code.
+- Child safety: nothing is typed except codes. Names and clan names come from word lists (`CREWS` added to `src/game/names.ts`). A friend request needs a yes. Clans are joined only by code (no public clan search), max 30 players; the leader can remove players; a leaving leader hands over to the longest-standing member. Limits: 100 friends, 20 unanswered requests sent, 50 waiting to be answered.
+- Share buttons send a link (`?friend=CODE` or `?clan=CODE`) that opens the right tab with the code filled in.
+- Only the Vercel build switches these on (`VITE_SOCIAL_API`, set in `vite.config.ts` when `VERCEL` is set). The GitHub Pages copy shows the profile and points to bonkmate.com for friends and clans.
+- Not yet: challenging a friend to a game (needs online play live), clan chat (deliberately none), clan leaderboards.
