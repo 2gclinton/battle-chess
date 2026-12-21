@@ -37,6 +37,8 @@ export interface MoveResult {
 
 export type DrawReason = 'stalemate' | 'repetition' | 'fifty-move' | 'material';
 export type Outcome = { kind: 'checkmate'; winner: Color } | { kind: 'draw'; reason: DrawReason } | null;
+/** How a game on this device ended. Running out of time is decided by the game screen's clock, never by the rules. */
+export type Ending = Outcome | { kind: 'timeout'; winner: Color };
 
 export class Game {
   private chess = new Chess();

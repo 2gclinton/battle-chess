@@ -1,6 +1,7 @@
 /** Everything kept on the device. Storage can be missing or full, so every call is guarded. */
 
 import type { Brawl } from './brawl';
+import type { ClockState } from './clock';
 
 /** How battles play: quick by default, the slower cinematic cut, or not at all. */
 export type AnimationMode = 'quick' | 'cinematic' | 'off';
@@ -23,6 +24,8 @@ export interface SavedGame {
   computer?: { level: string; side: 'w' | 'b' };
   /** Brawl mode: the cards, the position, and the last two turn starts for Second wind. */
   brawl?: { state: Brawl; turns: Brawl[] };
+  /** The chess clock, if the game has one: time left for each side when last saved. */
+  clock?: ClockState;
 }
 
 export function saveGame(game: SavedGame): void {
@@ -39,10 +42,12 @@ export function loadGame(): SavedGame | null {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<SavedGame>;
       if (typeof saved.pgn !== 'string') return null;
+      const k = saved.clock;
+      const clock = k && typeof k.control === 'string' && typeof k.left?.w === 'number' && typeof k.left?.b === 'number' ? { clock: { control: k.control, left: { w: Math.max(0, k.left.w), b: Math.max(0, k.left.b) } } } : {};
       const b = saved.brawl;
-      if (b && typeof b.state?.fen === 'string' && Array.isArray(b.turns)) return { pgn: saved.pgn, brawl: b };
+      if (b && typeof b.state?.fen === 'string' && Array.isArray(b.turns)) return { pgn: saved.pgn, brawl: b, ...clock };
       const c = saved.computer;
-      return c && typeof c.level === 'string' && (c.side === 'w' || c.side === 'b') ? { pgn: saved.pgn, computer: { level: c.level, side: c.side } } : { pgn: saved.pgn };
+      return c && typeof c.level === 'string' && (c.side === 'w' || c.side === 'b') ? { pgn: saved.pgn, computer: { level: c.level, side: c.side }, ...clock } : { pgn: saved.pgn, ...clock };
     }
     // Games saved before the computer opponent existed were plain text.
     const old = localStorage.getItem(OLD_GAME_KEY);
@@ -114,5 +119,24 @@ export function clearOnline(code: string): void {
     if (localStorage.getItem(ONLINE_KEY) === code) localStorage.removeItem(ONLINE_KEY);
   } catch {
     /* Nothing to clear. */
+  }
+}
+
+const CLOCK_KEY = 'battle-chess.clock.v1';
+
+/** The time control chosen for new games on this device, by id. 'off' means no clock. */
+export function loadClockChoice(): string {
+  try {
+    return localStorage.getItem(CLOCK_KEY) ?? 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+export function saveClockChoice(id: string): void {
+  try {
+    localStorage.setItem(CLOCK_KEY, id);
+  } catch {
+    /* The choice just will not be remembered. */
   }
 }

@@ -15,7 +15,7 @@ interface Demo {
   mark?: { col: number; row: number; kind: 'shield' | 'ice' | 'new' };
 }
 
-export const DEMOS: Record<CardId, Demo> = {
+export const DEMOS: Partial<Record<CardId, Demo>> = {
   shield: { before: ['.p.', 'N..', '...'], after: ['.p.', 'N..', '...'], mark: { col: 0, row: 1, kind: 'shield' } },
   freeze: { before: ['.n.', '...', '.P.'], after: ['.n.', '...', '.P.'], mark: { col: 1, row: 0, kind: 'ice' } },
   swap: { before: ['...', '...', 'NB.'], after: ['...', '...', 'BN.'] },
@@ -62,8 +62,9 @@ function drawGrid(c: CanvasRenderingContext2D, grid: string[], ox: number, oy: n
 }
 
 /** Draws the before picture, an arrow, and the after picture side by side. */
-export function powerDemo(id: CardId, look: Look): HTMLCanvasElement {
+export function powerDemo(id: CardId, look: Look): HTMLElement {
   const d = DEMOS[id];
+  if (!d) return clockDemo(id);
   const cols = d.before[0]!.length;
   const rows = d.before.length;
   const w = cols * SQUARE;
@@ -84,4 +85,12 @@ export function powerDemo(id: CardId, look: Look): HTMLCanvasElement {
   c.fillRect(ax, ay - 1, 8, 3);
   for (let i = 0; i < 5; i++) c.fillRect(ax + 8 + i, ay - 4 + i, 1, 9 - i * 2);
   return canvas;
+}
+
+/** The time powers show two clocks: yours or theirs, before and after. */
+function clockDemo(id: CardId): HTMLElement {
+  const [who, from, to] = id === 'drain' ? ['Theirs', '3:00', '2:24'] : ['Yours', '3:00', '3:36'];
+  const box = el('div', { className: 'demo clockdemo' }, [el('small', { textContent: who }), el('span', { className: 'cface', textContent: from }), el('b', { textContent: '→' }), el('span', { className: id === 'drain' ? 'cface down' : 'cface up', textContent: to })]);
+  box.setAttribute('aria-hidden', 'true');
+  return box;
 }

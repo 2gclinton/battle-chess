@@ -8,7 +8,7 @@ import type { Color, MoveResult } from './chess';
  * No card captures, targets a king, or leaves your own king in check.
  */
 
-export type CardId = 'shield' | 'freeze' | 'swap' | 'rally' | 'sprint' | 'wind' | 'fortify' | 'leap' | 'shove' | 'mirror' | 'recall' | 'knighting';
+export type CardId = 'shield' | 'freeze' | 'swap' | 'rally' | 'sprint' | 'wind' | 'fortify' | 'leap' | 'shove' | 'mirror' | 'recall' | 'knighting' | 'boost' | 'drain';
 
 export interface CardInfo {
   name: string;
@@ -30,7 +30,11 @@ export const CARDS: Record<CardId, CardInfo> = {
   mirror: { name: 'Mirror', about: 'One of your pieces jumps to the same square on the other side of the board.', prompts: ['Tap the piece to mirror.'] },
   recall: { name: 'Recall', about: 'One of your pieces returns to an empty square on your first row.', prompts: ['Tap the piece to call back.', 'Tap an empty square on your first row.'] },
   knighting: { name: 'Knighting', about: 'One of your pawns becomes a knight.', prompts: ['Tap the pawn to knight.'] },
+  boost: { name: 'Time boost', about: 'Add a fifth of the starting time to your clock.', prompts: [] },
+  drain: { name: 'Time drain', about: 'Take a fifth of the starting time off the other clock.', prompts: [] },
 };
+/** Powers that work on the clock. They are only dealt in games with a clock. */
+export const TIME_CARDS: CardId[] = ['boost', 'drain'];
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
 /** Rules that bind only the side about to move, set by the card the other side just played. */
@@ -47,6 +51,8 @@ export interface Brawl {
   limits: Limits;
   /** Moves and cards so far, for the line under the board. */
   log: string[];
+  /** Whether the game has a clock, which the time powers need. */
+  timed?: boolean;
 }
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
@@ -62,17 +68,18 @@ export function allowed(move: Pick<Move, 'from' | 'to' | 'flags'>, limits: Limit
 }
 
 /** Deals three different powers to each side from the ones available. Fewer than three available means the whole library is used. */
-export function deal(random: () => number = Math.random, pool: readonly CardId[] = CARD_IDS): Brawl {
-  const usable = [...new Set(pool)].filter((id) => CARD_IDS.includes(id));
+export function deal(random: () => number = Math.random, pool: readonly CardId[] = CARD_IDS, timed = false): Brawl {
+  const fits = (id: CardId): boolean => CARD_IDS.includes(id) && (timed || !TIME_CARDS.includes(id));
+  const usable = [...new Set(pool)].filter(fits);
   const hand = (): CardId[] => {
-    const deck = usable.length >= 3 ? [...usable] : [...CARD_IDS];
+    const deck = usable.length >= 3 ? [...usable] : CARD_IDS.filter(fits);
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [deck[i], deck[j]] = [deck[j]!, deck[i]!];
     }
     return deck.slice(0, 3);
   };
-  return { fen: new Chess().fen(), hands: { w: hand(), b: hand() }, lostPawns: { w: 0, b: 0 }, limits: NO_LIMITS, log: [] };
+  return { fen: new Chess().fen(), hands: { w: hand(), b: hand() }, lostPawns: { w: 0, b: 0 }, limits: NO_LIMITS, log: [], ...(timed ? { timed } : {}) };
 }
 
 /** Records an ordinary move: limits end, and a lost pawn becomes available to Rally. */
@@ -101,10 +108,13 @@ export function playCard(state: Brawl, card: CardId, picks: string[]): Brawl | n
   let lostPawns = state.lostPawns;
   let resetClock = false;
 
-  if (card === 'shield' || card === 'freeze') {
+  if (card === 'shield' || card === 'freeze' || card === 'boost' || card === 'drain') {
     // These leave the board alone, so they amount to passing the turn, which is not possible while in check.
     if (board.isCheck()) return null;
-    if (card === 'shield') {
+    // The clock itself is kept by the game screen, which applies the time once the card is accepted.
+    if (card === 'boost' || card === 'drain') {
+      if (!state.timed) return null;
+    } else if (card === 'shield') {
       if (!mine(first)) return null;
       limits = { frozen: null, shielded: first };
     } else {
@@ -218,6 +228,7 @@ export function playCard(state: Brawl, card: CardId, picks: string[]): Brawl | n
     lostPawns,
     limits,
     log: [...state.log, `[${CARDS[card].name}]`],
+    ...(state.timed ? { timed: true } : {}),
   };
 }
 
@@ -247,5 +258,6 @@ export function rewind(current: Brawl, turns: Brawl[]): { state: Brawl; turns: B
 }
 
 export function canPlay(state: Brawl, card: CardId, turns: Brawl[]): boolean {
-  return card === 'wind' ? rewind(state, turns) !== null : options(state, card, []).length > 0;
+  if (card === 'wind') return rewind(state, turns) !== null;
+  return CARDS[card].prompts.length === 0 ? playCard(state, card, []) !== null : options(state, card, []).length > 0;
 }

@@ -154,3 +154,19 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .notice span { font-size: 14px; }
 .power-list li .demo { height: 48px; margin-top: 8px; }
 .power-list li.locked .demo { opacity: 0.45; filter: grayscale(1); }
+/* Chess clocks in the player strips. */
+.strip .clock { margin-left: auto; flex: none; min-width: 64px; padding: 4px 8px; border-radius: 4px; background: var(--button); color: var(--muted); font-family: 'Press Start 2P', monospace; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.strip .tomove + .clock { margin-left: 6px; }
+.strip .clock.running { background: var(--ink); color: #14142a; }
+.strip .clock.low { color: #e8362b; }
+.strip .clock.running.low { background: #e8362b; color: #fff; }
+.clockdemo { height: 60px; display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto 1fr; align-items: center; column-gap: 6px; padding: 4px 8px; background: var(--button); }
+.clockdemo small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.clockdemo .cface { font-family: 'Press Start 2P', monospace; font-size: 11px; }
+.clockdemo .cface.up { color: #7be07b; }
+.clockdemo .cface.down { color: #ff8a80; }
+.clockdemo b { color: var(--gold); }
+.power-list li .clockdemo { height: 48px; display: inline-grid; }
+/* Clock choice in the mode sheet. */
+.clockrow { display: flex; gap: 6px; }
+.sheet-body .clockrow .btn { flex: 1 1 0; min-height: 44px; font-size: 14px; padding: 0 2px; }
