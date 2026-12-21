@@ -223,3 +223,27 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .sheet-body .row .btn { flex: 1 1 0; }
 .code.email { flex: none; font-size: 17px; letter-spacing: 0; text-transform: none; text-align: left; }
 .linkbtn { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; }
+
+/* Attacks screen: products first, with a small preview beside the price. */
+.pick { position: relative; }
+.pick .left { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #e0483f; color: #fff; font-style: normal; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
+.btn.product { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; padding: 4px; }
+.btn.product small { font-size: 13px; }
+.btn.product .cost { color: var(--gold); }
+.btn.product .cost .picon { width: 14px; height: 14px; }
+.btn.product .owned, p.owned { color: #7ed48a; }
+.btn.product.forsale { border-color: var(--gold); }
+.btn.product[aria-pressed='true'] .cost, .btn.product[aria-pressed='true'] .owned { color: var(--bg); }
+.offer { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 8px; border: 2px solid var(--gold); background: var(--panel); }
+.offer-view { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.offer-view .row { gap: 12px; }
+.offer-view .linkbtn { font-size: 13px; }
+.offer-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.offer-text strong { font-size: 20px; }
+.offer-text > small { color: var(--muted); font-size: 14px; }
+.offer-buy { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.offer-buy .btn { min-height: 48px; font-size: 18px; }
+.offer-buy p { margin: 0; }
+.card .next { min-height: 2.4em; font-size: 13px; line-height: 1.2; text-align: center; color: var(--gold); }
+.offer-buy .hint { margin: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

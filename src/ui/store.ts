@@ -305,10 +305,10 @@ export const store: Screen = (root, go) => {
         const b = el('button', { className: next ? 'btn up' : 'btn up max', type: 'button' }, next ? ['Upgrade ', coinTag(next.price)] : ['Max level']);
         b.disabled = !next;
         if (next) b.onclick = () => confirmBuy(`Upgrade ${PIECE_NAMES[type]} to level ${level + 1}`, `Unlocks the attack "${next.name}". Your ${PIECE_NAMES[type]} picks from all its unlocked attacks in battles.`, next.price, (w) => buy(w, next.id, next.price), `${cap(PIECE_NAMES[type])} is now level ${level + 1}!`);
-        return el('div', { className: 'card' }, [el('span', { className: 'lv', textContent: `Lv ${level}` }), spriteIcon(army, type), el('strong', { textContent: cap(PIECE_NAMES[type]) }), pips, b]);
+        return el('div', { className: 'card' }, [el('span', { className: 'lv', textContent: `Lv ${level}` }), spriteIcon(army, type), el('strong', { textContent: cap(PIECE_NAMES[type]) }), el('small', { className: 'next', textContent: next ? next.name : 'All attacks owned' }), pips, b]);
       }),
     );
-    const watch = el('button', { className: 'btn', type: 'button', textContent: 'Watch every attack and skin' });
+    const watch = el('button', { className: 'btn', type: 'button', textContent: 'See all attacks and skins' });
     watch.onclick = () => go('gallery');
     return section('Upgrades', 'New attacks for each piece', toggle, grid, watch);
   }
