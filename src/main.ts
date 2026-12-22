@@ -12,6 +12,7 @@ import { home } from './ui/home';
 import { onlineMenu } from './ui/onlineMenu';
 import { ranks } from './ui/ranks';
 import { powers } from './ui/powers';
+import { socialScreen, takePrefill, type SocialTab } from './ui/social';
 import { cleanCode } from './online/protocol';
 
 import { wear } from './engine/sprites';
@@ -37,6 +38,8 @@ function go(route: Route): void {
           ? ranks
         : route === 'powers'
           ? powers
+        : route.startsWith('social:')
+          ? socialScreen(route.slice(7) as SocialTab)
         : route === 'online'
           ? onlineMenu
           : route === 'computer'
@@ -64,9 +67,11 @@ const params = new URLSearchParams(location.search);
 const invited = cleanCode(params.get('g') ?? '');
 // Coming back from the Stripe checkout page opens the shop, which collects the coins.
 const fromCheckout = params.get('bought');
+// A friend or clan link opens Friends or Clan with the code typed in.
+const socialLink = takePrefill(params);
 if (fromCheckout !== null) sessionStorage.setItem('bonkmate.checkout', fromCheckout === '1' ? 'paid' : 'cancelled');
-if (invited || fromCheckout !== null) history.replaceState(null, '', location.pathname);
-go(invited ? `room:${invited}` : fromCheckout !== null ? 'store' : 'home');
+if (invited || fromCheckout !== null || socialLink) history.replaceState(null, '', location.pathname);
+go(invited ? `room:${invited}` : fromCheckout !== null ? 'store' : socialLink ? `social:${socialLink}` : 'home');
 
 if ('serviceWorker' in navigator) {
   const ready = 'Saved on this device. Plays with no network.';

@@ -71,14 +71,15 @@ export const home: Screen = (root, go) => {
   const fill = el('div');
   fill.style.width = `${Math.round((100 * xp.into) / xp.span)}%`;
   const avatar = el('div', { className: 'avatar' }, [spriteIcon('hero', 'k'), el('span', { className: 'lvl', textContent: String(xp.level) })]);
-  const player = el('div', { className: 'player' }, [
+  const player = el('button', { className: 'player', type: 'button' }, [
     avatar,
     el('div', { className: 'who' }, [
       el('p', { className: 'name', textContent: nickname(me.adj, me.animal) }),
       el('div', { className: 'xpbar thin', title: `${xp.into} of ${xp.span} XP to level ${xp.level + 1}` }, [fill]),
     ]),
   ]);
-  player.setAttribute('aria-label', `${nickname(me.adj, me.animal)}, level ${xp.level}, ${xp.into} of ${xp.span} XP to the next level`);
+  player.setAttribute('aria-label', `${nickname(me.adj, me.animal)}, level ${xp.level}, ${xp.into} of ${xp.span} XP to the next level. Open your profile`);
+  player.onclick = () => go('social:me');
   const purse = el('button', { className: 'pill', type: 'button' }, [pixelIcon('coin'), String(coins)]);
   purse.setAttribute('aria-label', `${coins} coins. Open the shop`);
   purse.onclick = () => go('store');

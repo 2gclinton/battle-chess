@@ -73,6 +73,20 @@ export const ICONS = {
     '..kkkkkkkk..',
     '............',
   ],
+  friends: [
+    '............',
+    '.kkk...kkkk.',
+    'ksssk.kssssk',
+    'ksssk.kssssk',
+    '.kkk..kssssk',
+    'kbbbk..kkkk.',
+    'kbbbbkkrrrrk',
+    'kbbbbkrrrrrk',
+    'kbbbbkrrrrrk',
+    'kbbbbkrrrrrk',
+    'kkkkkkkkkkkk',
+    '............',
+  ],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof ICONS;
