@@ -1,23 +1,27 @@
+import type { Clerk } from '@clerk/clerk-js';
 import { mergeWallets } from '../game/accountSync';
 import { loadWallet, saveWallet, type Wallet } from '../game/wallet';
 
 /**
- * Grown-up accounts, for buying coins. Only the bonkmate.com build has them: it is built with
- * VITE_NEON_AUTH_URL set and serves the API at /api. Sign-in is by a code sent to an email address.
- * The sign-in library is loaded only when needed, so the offline game stays small.
+ * Grown-up accounts, for buying coins, run by Clerk. Only the bonkmate.com build has them: it is
+ * built with VITE_CLERK_PUBLISHABLE_KEY set and serves the API at /api. Clerk's sign-in screen
+ * comes from Clerk's own servers, and its library is loaded only when needed, so the offline game stays small.
  */
 
-const AUTH_URL = (import.meta.env.VITE_NEON_AUTH_URL as string | undefined) ?? '';
+const KEY = (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined) ?? '';
 const API = `${import.meta.env.BASE_URL}api`;
-export const ACCOUNTS_ON = !!AUTH_URL;
+export const ACCOUNTS_ON = !!KEY;
 
-type AuthClient = Awaited<ReturnType<typeof makeClient>>;
-async function makeClient() {
-  const { createInternalNeonAuth } = await import('@neon/auth');
-  return createInternalNeonAuth(AUTH_URL);
+let client: Promise<Clerk> | null = null;
+function clerk(): Promise<Clerk> {
+  client ??= (async () => {
+    const { Clerk } = await import('@clerk/clerk-js');
+    const c = new Clerk(KEY);
+    await c.load();
+    return c;
+  })();
+  return client;
 }
-let client: Promise<AuthClient> | null = null;
-const auth = (): Promise<AuthClient> => (client ??= makeClient());
 
 export interface Account {
   email: string;
@@ -26,28 +30,45 @@ export interface Account {
 export async function currentAccount(): Promise<Account | null> {
   if (!ACCOUNTS_ON) return null;
   try {
-    const { data } = await (await auth()).adapter.getSession();
-    return data?.user?.email ? { email: data.user.email } : null;
+    const user = (await clerk()).user;
+    return user ? { email: user.primaryEmailAddress?.emailAddress ?? 'signed in' } : null;
   } catch {
     return null;
   }
 }
 
-export async function sendCode(email: string): Promise<void> {
-  await (await auth()).adapter.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
-}
-
-export async function signInWithCode(email: string, otp: string): Promise<void> {
-  await (await auth()).adapter.signIn.emailOtp({ email, otp });
+/** Opens Clerk's sign-in window. Resolves with the account once someone signs in, or null if the window is closed. */
+export async function signIn(): Promise<Account | null> {
+  const c = await clerk();
+  if (c.user) return currentAccount();
+  return new Promise((resolve) => {
+    let opened = false;
+    const stop = c.addListener(({ user }) => {
+      if (user) {
+        stop();
+        resolve(currentAccount());
+      }
+    });
+    c.openSignIn({ withSignUp: true });
+    // Notice the window closing without a sign-in, so the shop can carry on.
+    const timer = window.setInterval(() => {
+      const open = !!document.querySelector('.cl-modalBackdrop, .cl-rootBox');
+      if (open) opened = true;
+      else if (opened) {
+        window.clearInterval(timer);
+        stop();
+        resolve(c.user ? currentAccount() : null);
+      }
+    }, 400);
+  });
 }
 
 export async function signOut(): Promise<void> {
-  await (await auth()).adapter.signOut();
+  await (await clerk()).signOut();
 }
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const a = await auth();
-  const token = await a.getJWTToken();
+  const token = await (await clerk()).session?.getToken();
   if (!token) throw new Error('Sign in first');
   return fetch(`${API}/${path}`, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
 }

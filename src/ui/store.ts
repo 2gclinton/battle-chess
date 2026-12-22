@@ -1,7 +1,7 @@
 import { PIECE_TYPES, SKINS, wear, type Army, type PieceType } from '../engine/sprites';
 import { COIN_PACKS, packCoins, packPrice, PACKS_PER_DAY, type CoinPack } from '../game/coinPackData';
 import { grownUpQuestion } from '../game/coinPacks';
-import { ACCOUNTS_ON, checkout, currentAccount, pushWallet, sendCode, signInWithCode, signOut, syncWallet, type Account } from '../online/account';
+import { ACCOUNTS_ON, checkout, currentAccount, pushWallet, signIn, signOut, syncWallet, type Account } from '../online/account';
 import { EMOTES } from '../game/emotes';
 import { loadSettings } from '../game/save';
 import {
@@ -149,62 +149,14 @@ export const store: Screen = (root, go) => {
     input.focus();
   }
 
-  /** Step 2, if needed: the grown-up signs in with a code sent to their email. */
-  function signIn(then: () => void): void {
-    const email = el('input', { className: 'code email', type: 'email', autocomplete: 'email', placeholder: 'grown-up@example.com' });
-    email.setAttribute('aria-label', 'Email address');
-    const note = el('p', { className: 'hint warn', hidden: true });
-    const send = el('button', { className: 'btn primary', type: 'button', textContent: 'Send code' });
-    const cancel = el('button', { className: 'btn', type: 'button', textContent: 'Cancel' });
-    cancel.onclick = closeSheet;
-    send.onclick = async () => {
-      const address = email.value.trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
-        note.textContent = 'Please type a whole email address.';
-        note.hidden = false;
-        return;
-      }
-      send.disabled = true;
-      try {
-        await sendCode(address);
-        enterCode(address, then);
-      } catch {
-        note.textContent = 'The code could not be sent. Check the address and try again.';
-        note.hidden = false;
-        send.disabled = false;
-      }
-    };
-    showSheet(
-      'Grown-up sign-in',
-      el('p', { className: 'hint', textContent: 'Coins you buy are kept in this account, so they follow the player to any phone. We only use the email to sign in.' }),
-      email,
-      note,
-      el('div', { className: 'row' }, [cancel, send]),
-    );
-    email.focus();
-  }
-
-  function enterCode(address: string, then: () => void): void {
-    const code = el('input', { className: 'code answer', inputMode: 'numeric', autocomplete: 'one-time-code' });
-    code.setAttribute('aria-label', 'Code from the email');
-    const note = el('p', { className: 'hint warn', hidden: true, textContent: 'That code did not work. Try again.' });
-    const ok = el('button', { className: 'btn primary', type: 'button', textContent: 'Sign in' });
-    const cancel = el('button', { className: 'btn', type: 'button', textContent: 'Cancel' });
-    cancel.onclick = closeSheet;
-    ok.onclick = async () => {
-      ok.disabled = true;
-      try {
-        await signInWithCode(address, code.value.trim());
-        account = await currentAccount();
-        await sync();
-        then();
-      } catch {
-        note.hidden = false;
-        ok.disabled = false;
-      }
-    };
-    showSheet('Check your email', el('p', { className: 'hint', textContent: `We sent a code to ${address}. Type it here.` }), code, note, el('div', { className: 'row' }, [cancel, ok]));
-    code.focus();
+  /** Step 2, if needed: the grown-up signs in or makes an account in Clerk's window. */
+  async function signInThen(then: () => void): Promise<void> {
+    closeSheet();
+    const a = await signIn().catch(() => null);
+    if (!a) return;
+    account = a;
+    await sync();
+    then();
   }
 
   /** Step 3: off to Stripe's own payment page. */
@@ -220,7 +172,7 @@ export const store: Screen = (root, go) => {
   }
 
   function openPack(pack: CoinPack): void {
-    grownUpCheck(`${pack.name} costs ${packPrice(pack)} of real money.`, () => (account ? void pay(pack) : signIn(() => void pay(pack))));
+    grownUpCheck(`${pack.name} costs ${packPrice(pack)} of real money.`, () => (account ? void pay(pack) : void signInThen(() => void pay(pack))));
   }
 
   /** Brings in coins bought on any device, and saves this phone's unlocks to the account. */

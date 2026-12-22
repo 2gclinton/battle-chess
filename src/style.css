@@ -225,6 +225,9 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .sheet-body .row .btn { flex: 1 1 0; }
 .code.email { flex: none; font-size: 17px; letter-spacing: 0; text-transform: none; text-align: left; }
 .linkbtn { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; }
+.notice.bonk { top: 50%; transform: translate(-50%, -50%); padding: 14px 18px; border: 3px solid #14142a; background: linear-gradient(#ffd95a, var(--gold) 55%, #e0a93a); box-shadow: 0 5px 0 var(--gold-shade); }
+.notice.bonk strong { font-family: 'Press Start 2P', monospace; font-size: 24px; text-shadow: 2px 2px 0 #fff3b0; }
+.notice.bonk span { font-size: 16px; font-weight: 600; }
 
 /* Attacks screen: products first, with a small preview beside the price. */
 .pick { position: relative; }
