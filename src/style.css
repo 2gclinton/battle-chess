@@ -29,6 +29,8 @@ button { font: inherit; color: var(--ink); cursor: pointer; }
 .pick canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .picks { display: flex; gap: 6px; flex-wrap: wrap; }
 .status { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
+.sitelinks { display: flex; justify-content: center; gap: 18px; font-size: 14px; }
+.sitelinks a { color: var(--muted); text-decoration: none; padding: 6px 2px; }
 :focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 .bar { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 h1.small { font-size: 15px; text-align: left; text-shadow: none; }
@@ -292,3 +294,4 @@ button.player { border: 0; background: none; padding: 0; text-align: left; color
 .pick .badge { border-width: 2px; }
 .social .picks { gap: 4px; flex-wrap: nowrap; }
 .social .pick { width: 40px; height: 44px; }
+.hint a { color: var(--gold); }
