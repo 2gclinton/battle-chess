@@ -29,6 +29,8 @@ button { font: inherit; color: var(--ink); cursor: pointer; }
 .pick canvas { width: 32px; height: 32px; image-rendering: pixelated; }
 .picks { display: flex; gap: 6px; flex-wrap: wrap; }
 .status { margin: 0; text-align: center; font-size: 15px; color: var(--muted); }
+.sitelinks { display: flex; justify-content: center; gap: 18px; font-size: 14px; }
+.sitelinks a { color: var(--muted); text-decoration: none; padding: 6px 2px; }
 :focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
 .bar { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 h1.small { font-size: 15px; text-align: left; text-shadow: none; }
@@ -250,3 +252,4 @@ h1.small { font-size: 15px; text-align: left; text-shadow: none; }
 .card .next { min-height: 2.4em; font-size: 13px; line-height: 1.2; text-align: center; color: var(--gold); }
 .offer-buy .hint { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hint a { color: var(--gold); }
