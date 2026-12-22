@@ -9,7 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],
       // The chess engine is about 1.9 MB, close to the default 2 MB limit for offline storage, so the limit is raised.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff,woff2,wasm}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      // Clerk's sign-in library is only used online, so it is not stored for offline play.
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff,woff2,wasm}'], globIgnores: ['**/clerk-*.js'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
       manifest: {
         name: 'Bonkmate!',
         short_name: 'Bonkmate!',

@@ -42,7 +42,7 @@ function outcomeText(o: Ending | Result, me: Color | null): string {
   if (!o) return '';
   if (o.kind === 'draw') return `Draw by ${DRAWS[o.reason]}.`;
   const verdict = me ? (o.winner === me ? ' You won.' : ' You lost.') : '';
-  if (o.kind === 'checkmate') return `Checkmate. The ${SIDE[o.winner]} win.${verdict}`;
+  if (o.kind === 'checkmate') return `Bonkmate! The ${SIDE[o.winner]} win.${verdict}`;
   if (o.kind === 'timeout') return `Time is up for the ${SIDE[other(o.winner)]}. The ${SIDE[o.winner]} win.${verdict}`;
   if (o.kind === 'resigned') return `The ${SIDE[other(o.winner)]} resigned.${verdict}`;
   return `The ${SIDE[other(o.winner)]} left the game.${verdict}`;
@@ -160,6 +160,8 @@ export function gameScreen(mode: GameMode): Screen {
     const notice = el('div', { className: 'notice', hidden: true });
     notice.setAttribute('role', 'status');
     let noticeTimer = 0;
+    // The big "Bonkmate!" shout over the board is shown once, when a game ends in mate.
+    let bonkShown = false;
     const claimButton = el('button', { className: 'btn primary', type: 'button', textContent: 'Claim the win' });
     const moves = el('p', { className: 'moves' });
     const undoButton = el('button', { className: 'btn', type: 'button', textContent: 'Undo' });
@@ -337,6 +339,17 @@ export function gameScreen(mode: GameMode): Screen {
 
     function render(): void {
       const done = over();
+      if (done && done.kind === 'checkmate' && !bonkShown) {
+        bonkShown = true;
+        window.clearTimeout(noticeTimer);
+        notice.className = 'notice bonk';
+        notice.replaceChildren(el('strong', { textContent: 'BONKMATE!' }), el('span', { textContent: `The ${SIDE[done.winner]} win` }));
+        notice.hidden = false;
+        noticeTimer = window.setTimeout(() => {
+          notice.hidden = true;
+          notice.className = 'notice';
+        }, 3000);
+      }
       const rival = me ? other(me) : null;
       const rivalAway = !!rival && !present[rival];
       const waitingToStart = !!online && rivalAway && !matched && game.history().length === 0 && connected;
@@ -507,6 +520,7 @@ export function gameScreen(mode: GameMode): Screen {
     /** Shows over the board which power a side has just used, for a couple of seconds. */
     function announce(side: Color, id: CardId): void {
       window.clearTimeout(noticeTimer);
+      notice.className = 'notice';
       notice.replaceChildren(el('strong', { textContent: `${SIDE[side]} used ${CARDS[id].name}` }));
       notice.hidden = false;
       noticeTimer = window.setTimeout(() => (notice.hidden = true), 1800);

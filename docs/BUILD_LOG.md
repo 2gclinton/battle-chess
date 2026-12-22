@@ -102,3 +102,12 @@ Greg chose "Stripe plus player accounts" for buying coins.
 - Only the Vercel build has accounts (it sets `VITE_NEON_AUTH_URL`). The GitHub Pages copy keeps "Soon".
 - Vercel settings needed: `VITE_NEON_AUTH_URL`, `NEON_AUTH_URL`, `DATABASE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
 - Before real launch: own email sender for sign-in codes (Neon's shared one is rate-limited), switch Stripe to live, check prices and tax.
+
+## Sign-in moved to Clerk (2026-12-21)
+
+Greg: "Yes switch to clerk." Clerk replaces the Neon emailed-code sign-in (Clerk sends its own emails and offers Google/Apple).
+
+- Phone: `src/online/account.ts` loads `@clerk/clerk-js` only when the shop needs it and opens Clerk's sign-in window (its UI loads from Clerk's servers). The library is left out of the offline store.
+- Server: `api/_lib.ts` checks Clerk session tokens with `@clerk/backend` (`CLERK_SECRET_KEY`).
+- The Neon database (players, purchases) is unchanged. Neon Auth is no longer used.
+- Vercel settings needed: `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (plus `STRIPE_SECRET_KEY`).
